@@ -13,6 +13,9 @@ import {
   ArrowUpRight,
   Layers,
   BellRing,
+  GitBranch,
+  GitCommit,
+  ExternalLink,
 } from "lucide-react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { computeSmartPriorities } from "@/lib/priority-engine";
@@ -46,6 +49,17 @@ export default function OverviewPage() {
   const [rounds, setRounds] = React.useState<Round[]>([]);
   const [tasks, setTasks] = React.useState<Task[]>([]);
   const [activities, setActivities] = React.useState<ActivityLog[]>([]);
+  const [ghConnected, setGhConnected] = React.useState(false);
+  const [linkedRepos, setLinkedRepos] = React.useState<
+    {
+      id: string;
+      competition_id: string;
+      repo_full_name: string;
+      html_url: string;
+      language: string | null;
+      commits: { sha: string; message: string; author: string; html_url: string }[];
+    }[]
+  >([]);
   const [loading, setLoading] = React.useState(true);
 
   const fetchData = React.useCallback(async () => {
@@ -55,16 +69,20 @@ export default function OverviewPage() {
     setRounds([]);
     setTasks([]);
     setActivities([]);
-    const [cRes, rRes, tRes, aRes] = await Promise.all([
+    setLinkedRepos([]);
+    const [cRes, rRes, tRes, aRes, gRes] = await Promise.all([
       fetch(`/api/competitions?workspaceId=${activeWorkspace.id}`, { cache: "no-store" }).then((r) => r.json()),
       fetch(`/api/rounds?workspaceId=${activeWorkspace.id}`, { cache: "no-store" }).then((r) => r.json()),
       fetch(`/api/tasks?workspaceId=${activeWorkspace.id}`, { cache: "no-store" }).then((r) => r.json()),
       fetch(`/api/activity?workspaceId=${activeWorkspace.id}&limit=6`, { cache: "no-store" }).then((r) => r.json()),
+      fetch(`/api/github/linked?workspaceId=${activeWorkspace.id}`, { cache: "no-store" }).then((r) => r.json()),
     ]);
     setCompetitions(cRes.competitions ?? []);
     setRounds(rRes.rounds ?? []);
     setTasks(tRes.tasks ?? []);
     setActivities(aRes.logs ?? []);
+    setGhConnected(Boolean(gRes.connected));
+    setLinkedRepos(gRes.linked ?? []);
     setLoading(false);
   }, [activeWorkspace?.id]);
 
@@ -514,6 +532,87 @@ export default function OverviewPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* GitHub Project Repositories & Recent Development Activity */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <GitBranch className="h-4 w-4 text-[var(--accent)]" />
+              GitHub Project Activity
+            </CardTitle>
+            <CardDescription>
+              Linked competition repositories and recent development commits.
+            </CardDescription>
+          </div>
+          <Link href="/profile" className="text-xs text-[var(--accent)] hover:underline">
+            {ghConnected ? "Manage GitHub" : "Connect GitHub (Optional)"}
+          </Link>
+        </CardHeader>
+        <CardContent>
+          {linkedRepos.length === 0 ? (
+            <p className="text-xs text-[var(--text-muted)] py-4 text-center">
+              {ghConnected
+                ? "No repositories linked to competitions yet. Link a repository from Profile / Settings or a competition page."
+                : "GitHub is optional. Connect your account in Profile / Settings to link repositories and view commits."}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {linkedRepos.map((repo) => {
+                const comp = competitions.find((c) => c.id === repo.competition_id);
+                return (
+                  <div
+                    key={repo.id}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 p-3.5 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <a
+                        href={repo.html_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] inline-flex items-center gap-1 truncate"
+                      >
+                        {repo.repo_full_name}
+                        <ExternalLink className="h-3 w-3 shrink-0" />
+                      </a>
+                      {repo.language && <Badge variant="outline">{repo.language}</Badge>}
+                    </div>
+                    {comp && (
+                      <Link
+                        href={`/competitions/${comp.id}`}
+                        className="block text-[11px] text-[var(--accent)] hover:underline truncate"
+                      >
+                        {comp.name}
+                      </Link>
+                    )}
+                    {repo.commits && repo.commits.length > 0 ? (
+                      <div className="space-y-1 pt-1 border-t border-[var(--border-subtle)]">
+                        {repo.commits.slice(0, 2).map((c) => (
+                          <a
+                            key={c.sha}
+                            href={c.html_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] truncate"
+                          >
+                            <GitCommit className="h-3 w-3 shrink-0 text-[var(--accent)]" />
+                            <span className="font-mono text-[10px]">{c.sha}</span>
+                            <span className="truncate">{c.message}</span>
+                          </a>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        {ghConnected ? "No recent commits" : "Connect GitHub to view live commits"}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

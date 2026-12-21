@@ -101,25 +101,6 @@ export default function TasksPage() {
     setFormOpen(true);
   };
 
-  const notifyEvent = async (eventType: string, title: string, message: string, taskId?: string) => {
-    if (!activeWorkspace?.id) return;
-    try {
-      await fetch("/api/notifications/event", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          workspaceId: activeWorkspace.id,
-          eventType,
-          title,
-          message,
-          taskId,
-        }),
-      });
-    } catch {
-      // Non-blocking
-    }
-  };
-
   const handleSaveTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeWorkspace?.id || !tTitle.trim()) return;
@@ -139,25 +120,11 @@ export default function TasksPage() {
     };
 
     try {
-      const res = await fetch("/api/tasks", {
+      await fetch("/api/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
-      const savedId = data.task?.id;
-
-      if (savedId && payload.assigned_to && payload.assigned_to !== editingTask?.assigned_to) {
-        const assignee = members.find((m) => m.user_id === payload.assigned_to);
-        const assigneeName = assignee?.profile?.full_name || assignee?.profile?.email || "a teammate";
-        await notifyEvent(
-          "task_assigned",
-          "Task Assigned",
-          `"${payload.title}" assigned to ${assigneeName}.`,
-          savedId
-        );
-      }
-
       setFormOpen(false);
       fetchData();
     } finally {

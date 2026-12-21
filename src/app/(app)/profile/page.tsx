@@ -3,21 +3,21 @@
 import * as React from "react";
 import {
   Award,
-  Bell,
   Check,
-  CheckCircle2,
   Copy,
   Download,
   ExternalLink,
   Loader2,
   Plus,
-  Send,
   Trash2,
   User,
   Users,
-  AlertTriangle,
   KeyRound,
   Ban,
+  GitBranch,
+  ShieldCheck,
+  RefreshCw,
+  Unlink,
 } from "lucide-react";
 import {
   Bar,
@@ -41,44 +41,27 @@ import type {
   Achievement,
   AchievementOutcome,
   Competition,
-  NotificationPreferences,
+  GitHubConnectionPublic,
   TeamInvitation,
 } from "@/types/database";
-
-const DEFAULT_PREFS: NotificationPreferences = {
-  deadline_7d: true,
-  deadline_3d: true,
-  deadline_1d: true,
-  deadline_0d: true,
-  round_updates: true,
-  result_announcements: true,
-  task_assignments: true,
-  overdue_tasks: true,
-};
+import type { GitHubRepoSummary } from "@/lib/github";
 
 export default function ProfilePage() {
-  const { user, profile, workspaces, activeWorkspace, members, myRole, refreshWorkspace } = useWorkspace();
+  const { user, profile, workspaces, activeWorkspace, members, myRole, refreshWorkspace } =
+    useWorkspace();
   const [cleaningUp, setCleaningUp] = React.useState(false);
 
   // Profile state
   const [fullName, setFullName] = React.useState(profile?.full_name ?? "");
   const [roleTitle, setRoleTitle] = React.useState(profile?.role_title ?? "");
-  const [telegramUser, setTelegramUser] = React.useState(profile?.telegram_username ?? "");
   const [bio, setBio] = React.useState(profile?.bio ?? "");
   const [profileSaving, setProfileSaving] = React.useState(false);
   const [profileMsg, setProfileMsg] = React.useState<string | null>(null);
 
-  // Workspace & Notifications state
+  // Workspace name
   const [wsName, setWsName] = React.useState(activeWorkspace?.name ?? "");
-  const [chatId, setChatId] = React.useState(activeWorkspace?.telegram_chat_id ?? "");
-  const [tgEnabled, setTgEnabled] = React.useState(activeWorkspace?.telegram_enabled ?? false);
-  const [prefs, setPrefs] = React.useState<NotificationPreferences>(
-    activeWorkspace?.notification_preferences ?? DEFAULT_PREFS
-  );
   const [wsSaving, setWsSaving] = React.useState(false);
   const [wsMsg, setWsMsg] = React.useState<string | null>(null);
-  const [testLoading, setTestLoading] = React.useState(false);
-  const [testResult, setTestResult] = React.useState<{ ok: boolean; text: string } | null>(null);
   const [copiedId, setCopiedId] = React.useState<string | null>(null);
 
   // Team Invitations & Join
@@ -88,6 +71,17 @@ export default function ProfilePage() {
   const [joinCode, setJoinCode] = React.useState("");
   const [joinLoading, setJoinLoading] = React.useState(false);
   const [joinMsg, setJoinMsg] = React.useState<{ ok: boolean; text: string } | null>(null);
+
+  // GitHub Integration
+  const [ghConfigured, setGhConfigured] = React.useState(false);
+  const [ghConnected, setGhConnected] = React.useState(false);
+  const [ghConnection, setGhConnection] = React.useState<GitHubConnectionPublic | null>(null);
+  const [includePrivate, setIncludePrivate] = React.useState(false);
+  const [ghRepos, setGhRepos] = React.useState<GitHubRepoSummary[]>([]);
+  const [ghLoadingRepos, setGhLoadingRepos] = React.useState(false);
+  const [ghError, setGhError] = React.useState<string | null>(null);
+  const [linkTargetComp, setLinkTargetComp] = React.useState<Record<string, string>>({});
+  const [linkStatus, setLinkStatus] = React.useState<string | null>(null);
 
   // Achievements & History
   const [achievements, setAchievements] = React.useState<Achievement[]>([]);
@@ -109,14 +103,10 @@ export default function ProfilePage() {
     if (profile) {
       setFullName(profile.full_name ?? "");
       setRoleTitle(profile.role_title ?? "");
-      setTelegramUser(profile.telegram_username ?? "");
       setBio(profile.bio ?? "");
     }
     if (activeWorkspace) {
       setWsName(activeWorkspace.name ?? "");
-      setChatId(activeWorkspace.telegram_chat_id ?? "");
-      setTgEnabled(activeWorkspace.telegram_enabled ?? false);
-      setPrefs(activeWorkspace.notification_preferences ?? DEFAULT_PREFS);
     }
   }, [profile, activeWorkspace]);
 
@@ -125,8 +115,12 @@ export default function ProfilePage() {
     setAchievements([]);
     setCompetitions([]);
     const [aRes, cRes] = await Promise.all([
-      fetch(`/api/achievements?workspaceId=${activeWorkspace.id}`, { cache: "no-store" }).then((r) => r.json()),
-      fetch(`/api/competitions?workspaceId=${activeWorkspace.id}`, { cache: "no-store" }).then((r) => r.json()),
+      fetch(`/api/achievements?workspaceId=${activeWorkspace.id}`, { cache: "no-store" }).then((r) =>
+        r.json()
+      ),
+      fetch(`/api/competitions?workspaceId=${activeWorkspace.id}`, { cache: "no-store" }).then((r) =>
+        r.json()
+      ),
     ]);
     setAchievements(aRes.achievements ?? []);
     setCompetitions(cRes.competitions ?? []);
@@ -148,10 +142,39 @@ export default function ProfilePage() {
     }
   }, [activeWorkspace?.id, activeWorkspace?.type, isAdmin]);
 
+  const fetchGitHubStatus = React.useCallback(async () => {
+    const res = await fetch("/api/github/status", { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      setGhConfigured(Boolean(data.configured));
+      setGhConnected(Boolean(data.connected));
+      setGhConnection(data.connection ?? null);
+    }
+  }, []);
+
+  const fetchGitHubRepos = React.useCallback(async () => {
+    setGhLoadingRepos(true);
+    setGhError(null);
+    try {
+      const res = await fetch("/api/github/repos", { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) {
+        setGhError(data.error || "Could not fetch repositories");
+        setGhRepos([]);
+        if (res.status === 401) fetchGitHubStatus();
+        return;
+      }
+      setGhRepos(data.repos ?? []);
+    } finally {
+      setGhLoadingRepos(false);
+    }
+  }, [fetchGitHubStatus]);
+
   React.useEffect(() => {
     fetchHistory();
     fetchInvitations();
-  }, [fetchHistory, fetchInvitations]);
+    fetchGitHubStatus();
+  }, [fetchHistory, fetchInvitations, fetchGitHubStatus]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -163,7 +186,6 @@ export default function ProfilePage() {
       body: JSON.stringify({
         full_name: fullName.trim(),
         role_title: roleTitle.trim(),
-        telegram_username: telegramUser.trim(),
         bio: bio.trim(),
       }),
     });
@@ -183,9 +205,6 @@ export default function ProfilePage() {
       body: JSON.stringify({
         workspaceId: activeWorkspace.id,
         name: wsName.trim(),
-        telegram_chat_id: chatId.trim(),
-        telegram_enabled: tgEnabled,
-        notification_preferences: prefs,
       }),
     });
     setWsSaving(false);
@@ -193,22 +212,37 @@ export default function ProfilePage() {
     if (res.ok) refreshWorkspace();
   };
 
-  const handleTestTelegram = async () => {
+  const handleDisconnectGitHub = async () => {
+    await fetch("/api/github/disconnect", { method: "POST" });
+    setGhConnected(false);
+    setGhConnection(null);
+    setGhRepos([]);
+    setLinkStatus(null);
+  };
+
+  const handleLinkRepo = async (repo: GitHubRepoSummary) => {
     if (!activeWorkspace?.id) return;
-    setTestLoading(true);
-    setTestResult(null);
-    const res = await fetch("/api/notifications/test", {
+    const targetCompId = linkTargetComp[repo.full_name] || competitions[0]?.id;
+    if (!targetCompId) {
+      setLinkStatus("Create a competition first before linking a repository.");
+      return;
+    }
+    const res = await fetch("/api/github/link", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ workspaceId: activeWorkspace.id, chatId }),
+      body: JSON.stringify({
+        workspaceId: activeWorkspace.id,
+        competitionId: targetCompId,
+        repo,
+      }),
     });
     const data = await res.json();
-    setTestResult(
-      res.ok && data.ok
-        ? { ok: true, text: "Test notification sent to Telegram!" }
-        : { ok: false, text: data.error || "Failed to send test message." }
-    );
-    setTestLoading(false);
+    if (!res.ok) {
+      setLinkStatus(data.error || "Failed to link repository");
+      return;
+    }
+    const compNameLinked = competitions.find((c) => c.id === targetCompId)?.name ?? "competition";
+    setLinkStatus(`Linked "${repo.full_name}" to "${compNameLinked}".`);
   };
 
   const handleAddAchievement = async (e: React.FormEvent) => {
@@ -318,7 +352,7 @@ export default function ProfilePage() {
             Profile / Settings
           </h1>
           <p className="text-xs text-[var(--text-muted)]">
-            Personal details, workspace & Telegram settings, achievements, and exportable history.
+            Personal details, GitHub OAuth integration, workspace settings, and competition history.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -357,12 +391,193 @@ export default function ProfilePage() {
         <Card><CardContent className="p-4"><span className="text-[11px] text-[var(--text-muted)]">Wins & Finalists</span><p className="mt-1.5 text-2xl font-semibold text-[var(--accent)] tabular-nums">{stats.winsAndFinalists}</p></CardContent></Card>
       </div>
 
-      {/* Profile + Workspace & Telegram */}
+      {/* GitHub Integration Card */}
+      <Card>
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <GitBranch className="h-4 w-4 text-[var(--accent)]" />
+              GitHub Integration
+            </CardTitle>
+            <CardDescription>
+              Optional OAuth connection to discover project repositories and track commits, issues, and PRs.
+            </CardDescription>
+          </div>
+          <Badge variant={ghConnected ? "accent" : "outline"}>
+            {ghConnected ? `Connected as @${ghConnection?.github_login}` : "Not Connected"}
+          </Badge>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {!ghConnected ? (
+            <div className="space-y-4">
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 p-4 space-y-2 text-xs">
+                <p className="font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                  <ShieldCheck className="h-4 w-4 text-[var(--accent)]" />
+                  Permissions & Privacy Disclosure
+                </p>
+                <p className="text-[var(--text-secondary)] leading-relaxed">
+                  ORBYTE requests the minimum necessary permissions to identify your hackathon repositories and display recent commits, issues, and pull requests:
+                </p>
+                <ul className="list-disc list-inside space-y-1 text-[var(--text-muted)]">
+                  <li><code className="text-[var(--text-primary)]">read:user</code> — Read your GitHub username and profile avatar.</li>
+                  <li><code className="text-[var(--text-primary)]">public_repo</code> — Read public repositories and their commit/PR activity.</li>
+                </ul>
+                <label className="flex items-center gap-2 pt-1.5 text-xs text-[var(--text-primary)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includePrivate}
+                    onChange={(e) => setIncludePrivate(e.target.checked)}
+                    className="h-4 w-4 accent-[var(--accent)]"
+                  />
+                  Also authorize private repositories (<code className="text-[var(--text-muted)]">repo</code> scope)
+                </label>
+              </div>
+
+              {!ghConfigured && (
+                <p className="text-xs text-[var(--text-muted)]">
+                  Note: Set <code className="text-[var(--accent)]">GITHUB_CLIENT_ID</code> and{" "}
+                  <code className="text-[var(--accent)]">GITHUB_CLIENT_SECRET</code> in{" "}
+                  <code>.env.local</code> to enable OAuth redirects. ORBYTE works normally without GitHub connected.
+                </p>
+              )}
+
+              <Button
+                size="sm"
+                disabled={!ghConfigured}
+                onClick={() => {
+                  window.location.href = `/api/github/connect?includePrivate=${includePrivate ? "1" : "0"}`;
+                }}
+              >
+                <GitBranch className="h-3.5 w-3.5" />
+                Connect GitHub
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 p-3.5">
+                <div className="flex items-center gap-3">
+                  {ghConnection?.github_avatar_url && (
+                    <img
+                      src={ghConnection.github_avatar_url}
+                      alt={ghConnection.github_login}
+                      className="h-9 w-9 rounded-full border border-[var(--border-subtle)]"
+                    />
+                  )}
+                  <div>
+                    <a
+                      href={ghConnection?.github_profile_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-sm font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] inline-flex items-center gap-1"
+                    >
+                      {ghConnection?.github_name || ghConnection?.github_login}
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      @{ghConnection?.github_login} • Scope: {ghConnection?.scope}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button variant="outline" size="sm" onClick={fetchGitHubRepos} disabled={ghLoadingRepos}>
+                    {ghLoadingRepos ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    Discover Repos
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      window.location.href = `/api/github/connect?includePrivate=${includePrivate ? "1" : "0"}`;
+                    }}
+                  >
+                    Reconnect
+                  </Button>
+                  <Button variant="destructive" size="sm" onClick={handleDisconnectGitHub}>
+                    <Unlink className="h-3.5 w-3.5" />
+                    Disconnect
+                  </Button>
+                </div>
+              </div>
+
+              {ghError && <p className="text-xs text-red-400">{ghError}</p>}
+              {linkStatus && <p className="text-xs text-[var(--accent)]">{linkStatus}</p>}
+
+              {ghRepos.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-[var(--text-secondary)]">
+                    Authorized Repositories ({ghRepos.length}) — Link to a competition
+                  </p>
+                  <div className="max-h-64 overflow-y-auto divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)]">
+                    {ghRepos.map((repo) => (
+                      <div
+                        key={repo.id}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <a
+                            href={repo.html_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-medium text-[var(--text-primary)] hover:text-[var(--accent)]"
+                          >
+                            {repo.full_name}
+                          </a>
+                          <p className="text-[11px] text-[var(--text-muted)] truncate">
+                            {repo.description || "No description"} {repo.language ? `• ${repo.language}` : ""}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Select
+                            className="h-7 text-[11px] w-40"
+                            value={linkTargetComp[repo.full_name] ?? competitions[0]?.id ?? ""}
+                            onChange={(e) =>
+                              setLinkTargetComp((prev) => ({
+                                ...prev,
+                                [repo.full_name]: e.target.value,
+                              }))
+                            }
+                          >
+                            {competitions.length === 0 ? (
+                              <option value="">No competitions</option>
+                            ) : (
+                              competitions.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}
+                                </option>
+                              ))
+                            )}
+                          </Select>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="h-7 text-[11px]"
+                            disabled={competitions.length === 0}
+                            onClick={() => handleLinkRepo(repo)}
+                          >
+                            Link
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Profile + Workspace Settings */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <User className="h-4 w-4 text-orange-400" />
+              <User className="h-4 w-4 text-[var(--accent)]" />
               Profile Information
             </CardTitle>
             <CardDescription>{user?.email}</CardDescription>
@@ -380,15 +595,11 @@ export default function ProfilePage() {
                 </div>
               </div>
               <div>
-                <Label htmlFor="p-tg">Telegram Username</Label>
-                <Input id="p-tg" placeholder="@username" value={telegramUser} onChange={(e) => setTelegramUser(e.target.value)} />
-              </div>
-              <div>
                 <Label htmlFor="p-bio">Bio</Label>
                 <Textarea id="p-bio" value={bio} onChange={(e) => setBio(e.target.value)} />
               </div>
               <div className="flex items-center justify-between pt-1">
-                <span className="text-xs text-zinc-400">{profileMsg}</span>
+                <span className="text-xs text-[var(--text-muted)]">{profileMsg}</span>
                 <Button type="submit" size="sm" disabled={profileSaving}>
                   {profileSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   Save Profile
@@ -401,8 +612,8 @@ export default function ProfilePage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Bell className="h-4 w-4 text-orange-400" />
-              Workspace & Telegram Alerts ({activeWorkspace?.name})
+              <Users className="h-4 w-4 text-[var(--accent)]" />
+              Workspace Settings ({activeWorkspace?.name})
             </CardTitle>
             <CardDescription>
               {activeWorkspace?.type === "team"
@@ -412,49 +623,18 @@ export default function ProfilePage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <form onSubmit={handleSaveWorkspace} className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <Label htmlFor="w-name">Workspace Name</Label>
-                  <Input id="w-name" disabled={!isAdmin} value={wsName} onChange={(e) => setWsName(e.target.value)} />
-                </div>
-                <div>
-                  <Label htmlFor="w-chat">Telegram Chat ID</Label>
-                  <Input id="w-chat" disabled={!isAdmin} placeholder="-100..." value={chatId} onChange={(e) => setChatId(e.target.value)} />
-                </div>
+              <div>
+                <Label htmlFor="w-name">Workspace Name</Label>
+                <Input id="w-name" disabled={!isAdmin} value={wsName} onChange={(e) => setWsName(e.target.value)} />
               </div>
-
-              <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  disabled={!isAdmin}
-                  checked={tgEnabled}
-                  onChange={(e) => setTgEnabled(e.target.checked)}
-                  className="h-4 w-4 accent-orange-500"
-                />
-                Enable Telegram reminders (7d, 3d, 1d, deadline day, rounds & tasks)
-              </label>
-
-              {testResult && (
-                <div className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${testResult.ok ? "border-emerald-800/60 bg-emerald-950/40 text-emerald-300" : "border-red-800/60 bg-red-950/40 text-red-300"}`}>
-                  {testResult.ok ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
-                  <span>{testResult.text}</span>
-                </div>
-              )}
-
               <div className="flex items-center justify-between pt-1">
-                <span className="text-xs text-zinc-400">{wsMsg}</span>
-                <div className="flex items-center gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={handleTestTelegram} disabled={testLoading}>
-                    {testLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                    Test
+                <span className="text-xs text-[var(--text-muted)]">{wsMsg}</span>
+                {isAdmin && (
+                  <Button type="submit" size="sm" disabled={wsSaving}>
+                    {wsSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Save
                   </Button>
-                  {isAdmin && (
-                    <Button type="submit" size="sm" disabled={wsSaving}>
-                      {wsSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      Save
-                    </Button>
-                  )}
-                </div>
+                )}
               </div>
             </form>
 
@@ -493,11 +673,7 @@ export default function ProfilePage() {
               <div className="flex flex-wrap items-end gap-2">
                 <div className="flex-1 min-w-[140px]">
                   <Label htmlFor="inv-exp">Expiry</Label>
-                  <Select
-                    id="inv-exp"
-                    value={expiryHours}
-                    onChange={(e) => setExpiryHours(e.target.value)}
-                  >
+                  <Select id="inv-exp" value={expiryHours} onChange={(e) => setExpiryHours(e.target.value)}>
                     <option value="24">24 hours</option>
                     <option value="168">7 days</option>
                     <option value="720">30 days</option>
@@ -528,16 +704,12 @@ export default function ProfilePage() {
 
               <div className="divide-y divide-[var(--border-subtle)]">
                 {invitations.length === 0 ? (
-                  <p className="text-xs text-[var(--text-muted)] py-3 text-center">
-                    No invitation codes yet.
-                  </p>
+                  <p className="text-xs text-[var(--text-muted)] py-3 text-center">No invitation codes yet.</p>
                 ) : (
                   invitations.map((inv) => (
                     <div key={inv.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
                       <div className="min-w-0">
-                        <p className="font-mono font-semibold text-[var(--text-primary)] truncate">
-                          {inv.code}
-                        </p>
+                        <p className="font-mono font-semibold text-[var(--text-primary)] truncate">{inv.code}</p>
                         <p className="text-[10px] text-[var(--text-muted)]">
                           {inv.expires_at ? `Expires ${formatDate(inv.expires_at)}` : "No expiry"} • Used {inv.used_count}x
                         </p>
@@ -569,9 +741,7 @@ export default function ProfilePage() {
                             <button
                               type="button"
                               onClick={async () => {
-                                await fetch(`/api/workspaces/invitations?id=${inv.id}`, {
-                                  method: "DELETE",
-                                });
+                                await fetch(`/api/workspaces/invitations?id=${inv.id}`, { method: "DELETE" });
                                 fetchInvitations();
                               }}
                               className="rounded-md p-1.5 text-[var(--text-muted)] hover:bg-red-500/10 hover:text-red-400 cursor-pointer"
@@ -634,9 +804,7 @@ export default function ProfilePage() {
                 />
               </div>
               {joinMsg && (
-                <p className={`text-xs ${joinMsg.ok ? "text-emerald-500" : "text-red-400"}`}>
-                  {joinMsg.text}
-                </p>
+                <p className={`text-xs ${joinMsg.ok ? "text-emerald-500" : "text-red-400"}`}>{joinMsg.text}</p>
               )}
               <Button type="submit" size="sm" disabled={joinLoading || !joinCode.trim()}>
                 {joinLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -657,11 +825,11 @@ export default function ProfilePage() {
           <CardContent className="h-52">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={stats.yearData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1f232d" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
                 <XAxis dataKey="year" stroke="#71717a" fontSize={11} />
                 <YAxis stroke="#71717a" fontSize={11} allowDecimals={false} />
-                <Tooltip contentStyle={{ backgroundColor: "#111318", borderColor: "#262b36", borderRadius: "8px", fontSize: "12px" }} />
-                <Bar dataKey="count" fill="#f97316" radius={[4, 4, 0, 0]} />
+                <Tooltip contentStyle={{ backgroundColor: "var(--bg-surface)", borderColor: "var(--border-subtle)", borderRadius: "8px", fontSize: "12px" }} />
+                <Bar dataKey="count" fill="var(--accent)" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>

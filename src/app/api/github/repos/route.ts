@@ -1,0 +1,36 @@
+import { getSessionUser, noStoreJson } from "@/lib/auth";
+import { getDb } from "@/lib/mongodb";
+import { fetchGitHubRepos } from "@/lib/github";
+
+export async function GET() {
+  try {
+    const user = await getSessionUser();
+    if (!user) return noStoreJson({ error: "Unauthorized" }, { status: 401 });
+
+    const db = await getDb();
+    const conn = await db.collection("github_connections").findOne({ user_id: user.id });
+
+    if (!conn || conn.status !== "connected" || typeof conn.access_token !== "string") {
+      return noStoreJson({ connected: false, repos: [] });
+    }
+
+    const res = await fetchGitHubRepos(conn.access_token);
+    if (res.status === 401) {
+      await db
+        .collection("github_connections")
+        .updateOne({ user_id: user.id }, { $set: { status: "revoked", updated_at: new Date().toISOString() } });
+      return noStoreJson({ connected: false, revoked: true, error: res.error, repos: [] }, { status: 401 });
+    }
+
+    if (!res.ok) {
+      return noStoreJson({ connected: true, error: res.error, repos: [] }, { status: res.status });
+    }
+
+    return noStoreJson({ connected: true, repos: res.data ?? [] });
+  } catch (err) {
+    return noStoreJson(
+      { error: err instanceof Error ? err.message : "Failed to fetch repositories" },
+      { status: 500 }
+    );
+  }
+}

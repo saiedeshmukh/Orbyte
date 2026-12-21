@@ -64,23 +64,11 @@ export interface Profile {
   avatar_url: string | null;
   role_title: string | null;
   bio: string | null;
-  telegram_username: string | null;
   account_type?: WorkspaceType;
   personal_workspace_id?: string | null;
   last_active_workspace_id?: string | null;
   created_at: string;
   updated_at: string;
-}
-
-export interface NotificationPreferences {
-  deadline_7d: boolean;
-  deadline_3d: boolean;
-  deadline_1d: boolean;
-  deadline_0d: boolean;
-  round_updates: boolean;
-  result_announcements: boolean;
-  task_assignments: boolean;
-  overdue_tasks: boolean;
 }
 
 export interface Workspace {
@@ -90,10 +78,37 @@ export interface Workspace {
   type: WorkspaceType;
   description: string | null;
   invite_code: string;
-  telegram_chat_id: string | null;
-  telegram_enabled: boolean;
-  notification_preferences: NotificationPreferences;
   created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GitHubConnectionPublic {
+  id: string;
+  user_id: string;
+  github_user_id: number;
+  github_login: string;
+  github_name: string | null;
+  github_avatar_url: string | null;
+  github_profile_url: string;
+  scope: string;
+  status: "connected" | "revoked";
+  connected_at: string;
+  updated_at: string;
+}
+
+export interface CompetitionRepository {
+  id: string;
+  workspace_id: string;
+  competition_id: string;
+  linked_by_user_id: string;
+  repo_full_name: string;
+  repo_name: string;
+  description: string | null;
+  html_url: string;
+  language: string | null;
+  is_private: boolean;
+  stargazers_count: number;
   created_at: string;
   updated_at: string;
 }
@@ -198,7 +213,7 @@ export interface NotificationLog {
   workspace_id: string;
   event_type: string;
   idempotency_key: string;
-  channel: "telegram" | "in_app";
+  channel: "in_app";
   recipient: string;
   status: "sent" | "failed" | "skipped";
   error_message: string | null;

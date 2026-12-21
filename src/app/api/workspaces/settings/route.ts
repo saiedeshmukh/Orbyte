@@ -34,11 +34,6 @@ export async function PATCH(request: Request) {
       {
         $set: {
           name: String(body.name || "").trim(),
-          telegram_chat_id: String(body.telegram_chat_id || "").trim(),
-          telegram_enabled: Boolean(body.telegram_enabled),
-          ...(body.notification_preferences
-            ? { notification_preferences: body.notification_preferences }
-            : {}),
           updated_at: new Date().toISOString(),
         },
       }
@@ -50,7 +45,7 @@ export async function PATCH(request: Request) {
       entityType: "workspace",
       entityId: workspaceId,
       action: "workspace_updated",
-      summary: "Updated workspace & notification settings",
+      summary: "Updated workspace settings",
     });
 
     return NextResponse.json({ ok: true });

@@ -115,5 +115,11 @@ async function ensureIndexes(db: Db) {
     db.collection("achievements").createIndex({ workspace_id: 1, year: -1 }),
     db.collection("activity_logs").createIndex({ workspace_id: 1, created_at: -1 }),
     db.collection("calendar_events").createIndex({ workspace_id: 1, start_at: 1 }),
+    db.collection("github_connections").createIndex({ user_id: 1 }, { unique: true }),
+    db.collection("competition_repositories").createIndex({ workspace_id: 1, competition_id: 1 }),
+    db.collection("competition_repositories").createIndex(
+      { competition_id: 1, repo_full_name: 1 },
+      { unique: true }
+    ),
   ]);
 }

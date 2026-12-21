@@ -125,10 +125,6 @@ export async function PATCH(request: Request) {
         $set: {
           full_name: typeof body.full_name === "string" ? body.full_name.trim() : user.full_name,
           role_title: typeof body.role_title === "string" ? body.role_title.trim() : user.role_title,
-          telegram_username:
-            typeof body.telegram_username === "string"
-              ? body.telegram_username.trim()
-              : user.telegram_username,
           bio: typeof body.bio === "string" ? body.bio.trim() : user.bio,
           updated_at: new Date().toISOString(),
         },
