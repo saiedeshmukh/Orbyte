@@ -1,0 +1,63 @@
+import { NextResponse } from "next/server";
+import { getSessionUser, requireWorkspaceMembership } from "@/lib/auth";
+import { getDb } from "@/lib/mongodb";
+import { logActivity } from "@/lib/activity";
+
+export async function PATCH(request: Request) {
+  try {
+    const user = await getSessionUser();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const body = await request.json();
+    const workspaceId = body.workspaceId as string;
+    if (!workspaceId) return NextResponse.json({ error: "workspaceId required" }, { status: 400 });
+
+    const membership = await requireWorkspaceMembership(workspaceId, user.id);
+    if (!membership || !["admin", "owner"].includes(membership.role as string)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const db = await getDb();
+
+    if (body.memberId && body.memberRole) {
+      await db
+        .collection("workspace_members")
+        .updateOne(
+          { id: body.memberId, workspace_id: workspaceId },
+          { $set: { role: body.memberRole } }
+        );
+      return NextResponse.json({ ok: true });
+    }
+
+    await db.collection("workspaces").updateOne(
+      { id: workspaceId },
+      {
+        $set: {
+          name: String(body.name || "").trim(),
+          telegram_chat_id: String(body.telegram_chat_id || "").trim(),
+          telegram_enabled: Boolean(body.telegram_enabled),
+          ...(body.notification_preferences
+            ? { notification_preferences: body.notification_preferences }
+            : {}),
+          updated_at: new Date().toISOString(),
+        },
+      }
+    );
+
+    await logActivity({
+      workspaceId,
+      userId: user.id,
+      entityType: "workspace",
+      entityId: workspaceId,
+      action: "workspace_updated",
+      summary: "Updated workspace & notification settings",
+    });
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to update workspace" },
+      { status: 500 }
+    );
+  }
+}

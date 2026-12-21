@@ -1,0 +1,256 @@
+export type WorkspaceType = "personal" | "team";
+export type WorkspaceRole = "admin" | "member";
+export type MemberStatus = "active" | "invited" | "inactive";
+export type InvitationStatus = "active" | "revoked" | "expired";
+
+export interface TeamInvitation {
+  id: string;
+  workspace_id: string;
+  code: string;
+  created_by: string;
+  expires_at: string | null;
+  status: InvitationStatus;
+  used_count: number;
+  created_at: string;
+}
+
+export type CompetitionStatus =
+  | "interested"
+  | "registration_pending"
+  | "registered"
+  | "active"
+  | "results_pending"
+  | "shortlisted"
+  | "finalist"
+  | "winner"
+  | "runner_up"
+  | "rejected"
+  | "completed";
+
+export type RoundStatus =
+  | "upcoming"
+  | "in_progress"
+  | "submitted"
+  | "under_evaluation"
+  | "cleared"
+  | "rejected"
+  | "completed";
+
+export type TaskPriority = "critical" | "high" | "medium" | "low";
+export type TaskStatus = "todo" | "in_progress" | "in_review" | "completed" | "blocked";
+
+export type AchievementOutcome =
+  | "participated"
+  | "round_cleared"
+  | "shortlisted"
+  | "finalist"
+  | "winner"
+  | "runner_up"
+  | "rejected"
+  | "awaiting_results";
+
+export type CalendarCategory =
+  | "registration_deadline"
+  | "submission_deadline"
+  | "round_date"
+  | "result_announcement"
+  | "task_deadline"
+  | "other";
+
+export interface Profile {
+  id: string;
+  email: string;
+  full_name: string;
+  avatar_url: string | null;
+  role_title: string | null;
+  bio: string | null;
+  telegram_username: string | null;
+  account_type?: WorkspaceType;
+  personal_workspace_id?: string | null;
+  last_active_workspace_id?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NotificationPreferences {
+  deadline_7d: boolean;
+  deadline_3d: boolean;
+  deadline_1d: boolean;
+  deadline_0d: boolean;
+  round_updates: boolean;
+  result_announcements: boolean;
+  task_assignments: boolean;
+  overdue_tasks: boolean;
+}
+
+export interface Workspace {
+  id: string;
+  name: string;
+  slug: string;
+  type: WorkspaceType;
+  description: string | null;
+  invite_code: string;
+  telegram_chat_id: string | null;
+  telegram_enabled: boolean;
+  notification_preferences: NotificationPreferences;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkspaceMember {
+  id: string;
+  workspace_id: string;
+  user_id: string;
+  role: WorkspaceRole;
+  status: MemberStatus;
+  joined_at: string;
+  profile?: Profile;
+}
+
+export interface Competition {
+  id: string;
+  workspace_id: string;
+  name: string;
+  organizer: string;
+  platform: string | null;
+  registration_url: string | null;
+  official_url: string | null;
+  description: string | null;
+  category: string;
+  registration_date: string | null;
+  submission_deadline: string | null;
+  result_announcement_date: string | null;
+  current_round_number: number | null;
+  status: CompetitionStatus;
+  project_name: string | null;
+  github_url: string | null;
+  deployment_url: string | null;
+  submission_url: string | null;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Round {
+  id: string;
+  competition_id: string;
+  workspace_id: string;
+  round_number: number;
+  name: string;
+  description: string | null;
+  requirements: string | null;
+  start_date: string | null;
+  deadline: string | null;
+  result_date: string | null;
+  submission_url: string | null;
+  status: RoundStatus;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Task {
+  id: string;
+  workspace_id: string;
+  competition_id: string | null;
+  round_id: string | null;
+  title: string;
+  description: string | null;
+  assigned_to: string | null;
+  priority: TaskPriority;
+  due_date: string | null;
+  status: TaskStatus;
+  created_by: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TaskComment {
+  id: string;
+  task_id: string;
+  workspace_id: string;
+  user_id: string;
+  content: string;
+  created_at: string;
+  updated_at: string;
+  profile?: Profile;
+}
+
+export interface NotificationItem {
+  id: string;
+  workspace_id: string;
+  user_id: string | null;
+  competition_id: string | null;
+  round_id: string | null;
+  task_id: string | null;
+  type: string;
+  title: string;
+  message: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface NotificationLog {
+  id: string;
+  workspace_id: string;
+  event_type: string;
+  idempotency_key: string;
+  channel: "telegram" | "in_app";
+  recipient: string;
+  status: "sent" | "failed" | "skipped";
+  error_message: string | null;
+  sent_at: string;
+}
+
+export interface Achievement {
+  id: string;
+  workspace_id: string;
+  user_id: string;
+  competition_id: string | null;
+  competition_name: string;
+  organizer: string | null;
+  category: string | null;
+  outcome: AchievementOutcome;
+  rounds_cleared: number;
+  announcement_date: string | null;
+  prize_won: string | null;
+  certificate_url: string | null;
+  project_url: string | null;
+  notes: string | null;
+  year: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ActivityLog {
+  id: string;
+  workspace_id: string;
+  user_id: string | null;
+  entity_type: string;
+  entity_id: string | null;
+  action: string;
+  summary: string;
+  created_at: string;
+  profile?: Profile;
+}
+
+export interface CalendarEvent {
+  id: string;
+  workspace_id: string;
+  competition_id: string | null;
+  round_id: string | null;
+  task_id: string | null;
+  title: string;
+  description: string | null;
+  category: CalendarCategory;
+  start_at: string;
+  end_at: string | null;
+  all_day: boolean;
+  location_or_url: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
