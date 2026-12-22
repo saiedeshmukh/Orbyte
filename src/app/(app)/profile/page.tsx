@@ -28,8 +28,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ACHIEVEMENT_OUTCOME_CONFIG, COMPETITION_CATEGORIES } from "@/lib/constants";
-import { formatDate, getInitials } from "@/lib/utils";
+import { ACHIEVEMENT_OUTCOME_CONFIG, COMPETITION_CATEGORIES } from "@/shared/lib/constants";
+import { formatDate, getInitials } from "@/shared/lib/utils";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -47,7 +47,7 @@ import type {
   GitHubConnectionPublic,
   TeamInvitation,
 } from "@/types/database";
-import type { GitHubRepoSummary } from "@/lib/github";
+import type { GitHubRepoSummary } from "@/backend/lib/github";
 
 export default function ProfilePage() {
   const { user, profile, activeWorkspace, members, myRole, refreshWorkspace } =

@@ -10,7 +10,7 @@ import { Input, Label } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { AuroraBackground } from "@/components/layout/aurora-background";
 import { OrbyteLogo } from "@/components/ui/orbyte-logo";
-import { cn } from "@/lib/utils";
+import { cn } from "@/shared/lib/utils";
 
 type AccountType = "personal" | "team";
 

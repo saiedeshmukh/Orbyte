@@ -1,6 +1,6 @@
-import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { fetchPublicUnstopOpportunities } from "@/lib/unstop";
+import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { fetchPublicUnstopOpportunities } from "@/backend/lib/unstop";
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
 

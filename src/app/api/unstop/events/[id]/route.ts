@@ -1,5 +1,5 @@
-import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
+import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
 
 export async function GET(
   _request: Request,

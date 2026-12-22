@@ -1,9 +1,9 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { logActivity } from "@/lib/activity";
-import { TASK_STATUS_CONFIG } from "@/lib/constants";
+import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { logActivity } from "@/backend/lib/activity";
+import { TASK_STATUS_CONFIG } from "@/shared/lib/constants";
 import type { TaskStatus } from "@/types/database";
 
 export async function GET(request: Request) {
@@ -51,12 +51,22 @@ export async function POST(request: Request) {
     const id = body.id || crypto.randomUUID();
     const isEdit = Boolean(body.id);
 
+    const existingTask = isEdit
+      ? await db.collection("tasks").findOne({ id, workspace_id: workspaceId })
+      : null;
+
     const status = (body.status || "todo") as TaskStatus;
+    const dependsOn = Array.isArray(body.depends_on)
+      ? body.depends_on.filter((dep: unknown): dep is string => typeof dep === "string" && dep !== id)
+      : existingTask?.depends_on ?? [];
+
     const doc = {
       id,
       workspace_id: workspaceId,
       competition_id: body.competition_id ?? null,
       round_id: body.round_id ?? null,
+      milestone_id: body.milestone_id !== undefined ? body.milestone_id : (existingTask?.milestone_id ?? null),
+      depends_on: dependsOn,
       title: String(body.title || "").trim(),
       description: body.description ?? null,
       assigned_to: body.assigned_to ?? null,
@@ -100,8 +110,13 @@ export async function POST(request: Request) {
       });
     }
 
-    // Create notification on task assignment or completion
-    if (doc.assigned_to && doc.assigned_to !== user.id && !isEdit) {
+    // Create notification on task assignment/reassignment or completion
+    const assigneeChanged =
+      doc.assigned_to &&
+      doc.assigned_to !== user.id &&
+      (!isEdit || existingTask?.assigned_to !== doc.assigned_to);
+
+    if (assigneeChanged) {
       await db.collection("notifications").insertOne({
         id: crypto.randomUUID(),
         workspace_id: workspaceId,
@@ -110,12 +125,12 @@ export async function POST(request: Request) {
         round_id: null,
         task_id: id,
         type: "task_assigned",
-        title: "New Task Assigned",
+        title: isEdit ? "Task Reassigned" : "New Task Assigned",
         message: `You were assigned "${doc.title}".`,
         is_read: false,
         created_at: now,
       });
-    } else if (status === "completed") {
+    } else if (status === "completed" && existingTask?.status !== "completed") {
       await db.collection("notifications").insertOne({
         id: crypto.randomUUID(),
         workspace_id: workspaceId,

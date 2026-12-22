@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth";
-import { getGmailAuthUrl, getGmailRedirectUri, isGmailConfigured } from "@/lib/gmail";
+import { getSessionUser } from "@/backend/lib/auth";
+import { getGmailAuthUrl, getGmailRedirectUri, isGmailConfigured } from "@/backend/lib/gmail";
 
 export const GMAIL_STATE_COOKIE = "orbyte_gmail_state";
 

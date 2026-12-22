@@ -1,12 +1,12 @@
-import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
+import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
 import {
   createGitHubIssue,
   createGitHubIssueComment,
   decryptToken,
   hasWriteScope,
-} from "@/lib/github";
-import { logActivity } from "@/lib/activity";
+} from "@/backend/lib/github";
+import { logActivity } from "@/backend/lib/activity";
 
 export async function POST(request: Request) {
   try {

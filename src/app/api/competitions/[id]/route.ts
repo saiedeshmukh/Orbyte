@@ -1,8 +1,8 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { logActivity } from "@/lib/activity";
+import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { logActivity } from "@/backend/lib/activity";
 
 export async function GET(
   _request: Request,

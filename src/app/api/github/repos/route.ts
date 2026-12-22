@@ -1,6 +1,6 @@
-import { getSessionUser, noStoreJson } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { decryptToken, fetchGitHubRepos } from "@/lib/github";
+import { getSessionUser, noStoreJson } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { decryptToken, fetchGitHubRepos } from "@/backend/lib/github";
 
 export async function GET() {
   try {

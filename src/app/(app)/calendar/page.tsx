@@ -28,8 +28,8 @@ import {
   Users,
   Lock,
 } from "lucide-react";
-import { CALENDAR_CATEGORY_CONFIG } from "@/lib/constants";
-import { cn, daysUntil, formatDateTime, formatRelativeDeadline } from "@/lib/utils";
+import { CALENDAR_CATEGORY_CONFIG } from "@/shared/lib/constants";
+import { cn, daysUntil, formatDateTime, formatRelativeDeadline } from "@/shared/lib/utils";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";

@@ -1,8 +1,8 @@
 import crypto from "crypto";
-import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { logActivity } from "@/lib/activity";
-import type { GitHubRepoSummary } from "@/lib/github";
+import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { logActivity } from "@/backend/lib/activity";
+import type { GitHubRepoSummary } from "@/backend/lib/github";
 
 export async function GET(request: Request) {
   try {

@@ -19,7 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { MotionPage, MotionGrid, MotionItem, AnimatedNumber, SkeletonBlock } from "@/components/ui/motion";
-import { daysUntil } from "@/lib/utils";
+import { daysUntil } from "@/shared/lib/utils";
 
 export default function IntegrationsHubPage() {
   const { activeWorkspace } = useWorkspace();

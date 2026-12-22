@@ -1,7 +1,7 @@
-import { getSessionUser, noStoreJson } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { decryptToken } from "@/lib/github";
-import { scanUnstopRegistrationEmails } from "@/lib/gmail";
+import { getSessionUser, noStoreJson } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { decryptToken } from "@/backend/lib/github";
+import { scanUnstopRegistrationEmails } from "@/backend/lib/gmail";
 
 export async function GET() {
   try {

@@ -1,6 +1,6 @@
-import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { isGitHubConfigured } from "@/lib/github";
+import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { isGitHubConfigured } from "@/backend/lib/github";
 
 export async function GET(request: Request) {
   try {

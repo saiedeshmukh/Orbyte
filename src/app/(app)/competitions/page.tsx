@@ -13,8 +13,8 @@ import {
   ArrowRight,
   Sparkles,
 } from "lucide-react";
-import { COMPETITION_STATUS_CONFIG } from "@/lib/constants";
-import { formatDate, formatRelativeDeadline } from "@/lib/utils";
+import { COMPETITION_STATUS_CONFIG } from "@/shared/lib/constants";
+import { formatDate, formatRelativeDeadline } from "@/shared/lib/utils";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { CompetitionFormDialog } from "@/components/competitions/competition-form-dialog";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { MotionPage, SkeletonBlock } from "@/components/ui/motion";
 import { useToast } from "@/components/ui/toast";
 import type { Competition } from "@/types/database";
-import type { PublicUnstopOpportunity } from "@/lib/unstop";
+import type { PublicUnstopOpportunity } from "@/backend/lib/unstop";
 
 function CompetitionsContent() {
   const { activeWorkspace } = useWorkspace();

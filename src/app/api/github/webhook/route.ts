@@ -1,8 +1,8 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/mongodb";
-import { isWebhookSecretConfigured, verifyGitHubWebhookSignature } from "@/lib/github";
-import { logActivity } from "@/lib/activity";
+import { getDb } from "@/backend/lib/mongodb";
+import { isWebhookSecretConfigured, verifyGitHubWebhookSignature } from "@/backend/lib/github";
+import { logActivity } from "@/backend/lib/activity";
 
 function summarizeWebhookEvent(eventType: string, payload: Record<string, unknown>): string {
   const repo = (payload.repository as { full_name?: string } | undefined)?.full_name || "repository";

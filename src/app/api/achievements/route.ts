@@ -1,9 +1,9 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { logActivity } from "@/lib/activity";
-import { ACHIEVEMENT_OUTCOME_CONFIG } from "@/lib/constants";
+import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { logActivity } from "@/backend/lib/activity";
+import { ACHIEVEMENT_OUTCOME_CONFIG } from "@/shared/lib/constants";
 import type { AchievementOutcome } from "@/types/database";
 
 export async function GET(request: Request) {

@@ -2,9 +2,9 @@ import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb } from "@/lib/mongodb";
-import { SESSION_COOKIE, WORKSPACE_COOKIE, signSessionToken } from "@/lib/auth";
-import { slugify } from "@/lib/utils";
+import { getDb } from "@/backend/lib/mongodb";
+import { SESSION_COOKIE, WORKSPACE_COOKIE, signSessionToken } from "@/backend/lib/auth";
+import { slugify } from "@/shared/lib/utils";
 
 const signupSchema = z.object({
   fullName: z.string().min(1).max(100),

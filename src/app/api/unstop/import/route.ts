@@ -1,8 +1,8 @@
 import crypto from "crypto";
-import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { logActivity } from "@/lib/activity";
-import { isValidUnstopUrl } from "@/lib/unstop";
+import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { logActivity } from "@/backend/lib/activity";
+import { isValidUnstopUrl } from "@/backend/lib/unstop";
 import type { CalendarCategory } from "@/types/database";
 
 export async function POST(request: Request) {

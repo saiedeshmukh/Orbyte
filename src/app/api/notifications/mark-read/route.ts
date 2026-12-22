@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getSessionUser, requireWorkspaceMembership } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
+import { getSessionUser, requireWorkspaceMembership } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
 
 export async function POST(request: Request) {
   try {

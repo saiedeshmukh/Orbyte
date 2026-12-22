@@ -24,8 +24,8 @@ import {
   ROUND_STATUS_CONFIG,
   TASK_PRIORITY_CONFIG,
   TASK_STATUS_CONFIG,
-} from "@/lib/constants";
-import { cn, formatDate, formatRelativeDeadline } from "@/lib/utils";
+} from "@/shared/lib/constants";
+import { cn, formatDate, formatRelativeDeadline } from "@/shared/lib/utils";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { CompetitionFormDialog } from "@/components/competitions/competition-form-dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

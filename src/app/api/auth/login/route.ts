@@ -1,8 +1,8 @@
 import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb } from "@/lib/mongodb";
-import { SESSION_COOKIE, WORKSPACE_COOKIE, signSessionToken } from "@/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { SESSION_COOKIE, WORKSPACE_COOKIE, signSessionToken } from "@/backend/lib/auth";
 
 const loginSchema = z.object({
   email: z.string().email(),

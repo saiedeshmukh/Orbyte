@@ -1,10 +1,10 @@
 import crypto from "crypto";
-import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { decryptToken } from "@/lib/github";
-import { scanUnstopRegistrationEmails, type DetectedUnstopEmail } from "@/lib/gmail";
-import { fetchPublicUnstopOpportunities, type PublicUnstopOpportunity } from "@/lib/unstop";
-import { logActivity } from "@/lib/activity";
+import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { decryptToken } from "@/backend/lib/github";
+import { scanUnstopRegistrationEmails, type DetectedUnstopEmail } from "@/backend/lib/gmail";
+import { fetchPublicUnstopOpportunities, type PublicUnstopOpportunity } from "@/backend/lib/unstop";
+import { logActivity } from "@/backend/lib/activity";
 
 function normalizeTitle(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();

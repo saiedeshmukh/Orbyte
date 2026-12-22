@@ -26,9 +26,9 @@ import { Input, Label, Select } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MotionPage, SkeletonBlock } from "@/components/ui/motion";
 import { useToast } from "@/components/ui/toast";
-import { cn, daysUntil, formatDate, formatDateTime, formatRelativeDeadline } from "@/lib/utils";
-import type { PublicUnstopOpportunity } from "@/lib/unstop";
-import type { DetectedUnstopEmail } from "@/lib/gmail";
+import { cn, daysUntil, formatDate, formatDateTime, formatRelativeDeadline } from "@/shared/lib/utils";
+import type { PublicUnstopOpportunity } from "@/backend/lib/unstop";
+import type { DetectedUnstopEmail } from "@/backend/lib/gmail";
 
 interface UnstopEventRow {
   id: string;

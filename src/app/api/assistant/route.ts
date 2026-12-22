@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/lib/auth";
-import { runHybridAssistant, type ChatTurn } from "@/lib/llm-assistant";
+import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/backend/lib/auth";
+import { runHybridAssistant, type ChatTurn } from "@/backend/lib/llm-assistant";
 
 export async function POST(request: Request) {
   try {

@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { getSessionUser, noStoreJson, WORKSPACE_COOKIE } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
+import { getSessionUser, noStoreJson, WORKSPACE_COOKIE } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
 
 export async function GET() {
   try {

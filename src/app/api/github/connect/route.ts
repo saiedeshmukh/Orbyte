@@ -1,8 +1,8 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { getSessionUser, requireWorkspaceMembership } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { getGitHubAuthUrl, getGitHubRedirectUri, isGitHubConfigured } from "@/lib/github";
+import { getSessionUser, requireWorkspaceMembership } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { getGitHubAuthUrl, getGitHubRedirectUri, isGitHubConfigured } from "@/backend/lib/github";
 
 export const GH_STATE_COOKIE = "orbyte_gh_state";
 

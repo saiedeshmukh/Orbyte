@@ -1,8 +1,8 @@
 import crypto from "crypto";
-import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { isValidUnstopUrl } from "@/lib/unstop";
-import { logActivity } from "@/lib/activity";
+import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { isValidUnstopUrl } from "@/backend/lib/unstop";
+import { logActivity } from "@/backend/lib/activity";
 
 export async function GET(request: Request) {
   try {

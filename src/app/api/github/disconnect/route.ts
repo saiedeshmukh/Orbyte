@@ -1,5 +1,5 @@
-import { getSessionUser, noStoreJson } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
+import { getSessionUser, noStoreJson } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
 
 export async function POST() {
   try {

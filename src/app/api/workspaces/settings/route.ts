@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { getSessionUser, requireWorkspaceMembership } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { logActivity } from "@/lib/activity";
+import { getSessionUser, requireWorkspaceMembership } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { logActivity } from "@/backend/lib/activity";
 
 export async function PATCH(request: Request) {
   try {

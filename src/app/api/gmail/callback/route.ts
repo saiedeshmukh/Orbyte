@@ -1,10 +1,10 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { encryptToken } from "@/lib/github";
-import { exchangeGmailCode, fetchGoogleEmail, getGmailRedirectUri } from "@/lib/gmail";
+import { getSessionUser } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { encryptToken } from "@/backend/lib/github";
+import { exchangeGmailCode, fetchGoogleEmail, getGmailRedirectUri } from "@/backend/lib/gmail";
 import { GMAIL_STATE_COOKIE } from "@/app/api/gmail/connect/route";
 
 export async function GET(request: Request) {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getSessionUser, WORKSPACE_COOKIE } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
+import { getSessionUser, WORKSPACE_COOKIE } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
 
 /**
  * Safe cleanup for legacy duplicate workspaces (both personal and duplicate-named teams):

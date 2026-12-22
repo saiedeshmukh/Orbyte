@@ -1,14 +1,14 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
+import { getSessionUser } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
 import {
   encryptToken,
   exchangeGitHubCode,
   fetchGitHubProfile,
   getGitHubRedirectUri,
-} from "@/lib/github";
+} from "@/backend/lib/github";
 import { GH_STATE_COOKIE } from "@/app/api/github/connect/route";
 
 export async function GET(request: Request) {

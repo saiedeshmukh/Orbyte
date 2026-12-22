@@ -1,5 +1,5 @@
-import { getSessionUser, noStoreJson } from "@/lib/auth";
-import { extractUnstopEvent, isValidUnstopUrl } from "@/lib/unstop";
+import { getSessionUser, noStoreJson } from "@/backend/lib/auth";
+import { extractUnstopEvent, isValidUnstopUrl } from "@/backend/lib/unstop";
 
 export async function POST(request: Request) {
   try {

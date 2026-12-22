@@ -1,7 +1,7 @@
 import crypto from "crypto";
-import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { decryptToken, fetchGitHubRepos } from "@/lib/github";
+import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { decryptToken, fetchGitHubRepos } from "@/backend/lib/github";
 
 export async function POST(request: Request) {
   try {

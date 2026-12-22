@@ -1,6 +1,6 @@
-import { getSessionUser, noStoreJson } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { isGmailConfigured } from "@/lib/gmail";
+import { getSessionUser, noStoreJson } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { isGmailConfigured } from "@/backend/lib/gmail";
 
 export async function GET() {
   try {

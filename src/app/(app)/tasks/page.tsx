@@ -14,7 +14,7 @@ import {
   Clock,
   CheckCircle2,
 } from "lucide-react";
-import { TASK_PRIORITY_CONFIG, TASK_STATUS_CONFIG } from "@/lib/constants";
+import { TASK_PRIORITY_CONFIG, TASK_STATUS_CONFIG } from "@/shared/lib/constants";
 import {
   cn,
   daysUntil,
@@ -22,7 +22,7 @@ import {
   formatDateTime,
   formatRelativeDeadline,
   getInitials,
-} from "@/lib/utils";
+} from "@/shared/lib/utils";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";

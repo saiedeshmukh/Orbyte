@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { verifySessionToken, SESSION_COOKIE } from "@/lib/auth";
+import { verifySessionToken, SESSION_COOKIE } from "@/backend/lib/auth";
 
 const PUBLIC_PATHS = ["/login", "/signup", "/api/auth", "/api/cron", "/api/health"];
 

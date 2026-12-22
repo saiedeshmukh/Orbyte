@@ -12,13 +12,13 @@ import {
   Plus,
 } from "lucide-react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
-import { COMPETITION_STATUS_CONFIG, TASK_PRIORITY_CONFIG } from "@/lib/constants";
-import { daysUntil, formatDate, formatRelativeDeadline, getInitials } from "@/lib/utils";
+import { COMPETITION_STATUS_CONFIG, TASK_PRIORITY_CONFIG } from "@/shared/lib/constants";
+import { daysUntil, formatDate, formatRelativeDeadline, getInitials } from "@/shared/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { MotionPage, SkeletonBlock } from "@/components/ui/motion";
+import { MotionPage, SkeletonDashboard } from "@/components/ui/motion";
 import { OverviewAnalytics } from "@/components/dashboard/overview-analytics";
 import type { Competition, Round, Task } from "@/types/database";
 
@@ -143,10 +143,20 @@ export default function OverviewPage() {
 
   const firstName = (profile?.full_name || profile?.email || "Competitor").split(" ")[0];
 
+  const tasksDueToday = React.useMemo(
+    () => pendingTasks.filter((t) => t.due_date && daysUntil(t.due_date) === 0).length,
+    [pendingTasks]
+  );
+
+  const overdueTasksCount = React.useMemo(
+    () => pendingTasks.filter((t) => t.due_date && (daysUntil(t.due_date) ?? 0) < 0).length,
+    [pendingTasks]
+  );
+
   return (
-    <MotionPage className="space-y-8">
+    <MotionPage className="space-y-7">
       {/* Centered Editorial Hero */}
-      <div className="mx-auto max-w-2xl text-center pt-2 pb-2 space-y-3">
+      <div className="mx-auto max-w-2xl text-center pt-2 pb-1 space-y-3">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1 text-[11px] font-medium text-[var(--accent)]">
           {activeWorkspace?.name || "Workspace"}
         </span>
@@ -154,13 +164,20 @@ export default function OverviewPage() {
           {getGreeting()}, <span className="gradient-text">{firstName}</span>
         </h1>
         <p className="text-xs sm:text-sm text-[var(--text-muted)]">
+          {tasksDueToday > 0 ? `${tasksDueToday} due today • ` : ""}
+          {overdueTasksCount > 0 ? `${overdueTasksCount} overdue • ` : ""}
           {upcomingDeadlines.length} upcoming deadline{upcomingDeadlines.length === 1 ? "" : "s"} •{" "}
-          {activeProjects.length} active project{activeProjects.length === 1 ? "" : "s"} •{" "}
-          {pendingTasks.length} pending task{pendingTasks.length === 1 ? "" : "s"}
+          {activeProjects.length} active project{activeProjects.length === 1 ? "" : "s"}
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-          <Link href="/competitions?new=1">
+          <Link href="/command-center">
             <Button size="sm">
+              <Trophy className="h-3.5 w-3.5" />
+              Command Center
+            </Button>
+          </Link>
+          <Link href="/competitions?new=1">
+            <Button size="sm" variant="outline">
               <Plus className="h-3.5 w-3.5" />
               New Competition
             </Button>
@@ -173,18 +190,85 @@ export default function OverviewPage() {
           </Link>
           <Link href="/integrations">
             <Button size="sm" variant="outline">
-              <Trophy className="h-3.5 w-3.5" />
               Integrations
             </Button>
           </Link>
         </div>
       </div>
 
-      {loading ? (
-        <div className="space-y-3">
-          <SkeletonBlock className="h-28" />
-          <SkeletonBlock className="h-28" />
+      {/* Compact Productivity Summary Strip */}
+      {!loading && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <Link
+            href="/tasks"
+            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3.5 py-2.5 hover:border-[var(--accent-border)] transition-colors"
+          >
+            <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+              Due Today
+            </div>
+            <div className="mt-0.5 flex items-baseline justify-between">
+              <span className="font-mono text-lg font-semibold text-[var(--text-primary)]">
+                {tasksDueToday}
+              </span>
+              <span className="text-[10px] text-[var(--accent)]">tasks</span>
+            </div>
+          </Link>
+
+          <Link
+            href="/tasks"
+            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3.5 py-2.5 hover:border-[var(--accent-border)] transition-colors"
+          >
+            <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+              Overdue
+            </div>
+            <div className="mt-0.5 flex items-baseline justify-between">
+              <span
+                className={`font-mono text-lg font-semibold ${
+                  overdueTasksCount > 0 ? "text-[#FCA5A5]" : "text-[var(--text-primary)]"
+                }`}
+              >
+                {overdueTasksCount}
+              </span>
+              <span className="text-[10px] text-[var(--text-muted)]">
+                {overdueTasksCount > 0 ? "attention" : "on track"}
+              </span>
+            </div>
+          </Link>
+
+          <Link
+            href="/command-center"
+            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3.5 py-2.5 hover:border-[var(--accent-border)] transition-colors"
+          >
+            <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+              Active Projects
+            </div>
+            <div className="mt-0.5 flex items-baseline justify-between">
+              <span className="font-mono text-lg font-semibold text-[var(--text-primary)]">
+                {activeProjects.length}
+              </span>
+              <span className="text-[10px] text-[var(--accent-cyan)]">active</span>
+            </div>
+          </Link>
+
+          <Link
+            href="/calendar"
+            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3.5 py-2.5 hover:border-[var(--accent-border)] transition-colors"
+          >
+            <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+              Deadlines
+            </div>
+            <div className="mt-0.5 flex items-baseline justify-between">
+              <span className="font-mono text-lg font-semibold text-[var(--text-primary)]">
+                {upcomingDeadlines.length}
+              </span>
+              <span className="text-[10px] text-[var(--accent-emerald)]">upcoming</span>
+            </div>
+          </Link>
         </div>
+      )}
+
+      {loading ? (
+        <SkeletonDashboard />
       ) : (
         <div className="space-y-5">
           {(competitions.length > 0 || tasks.length > 0) && (

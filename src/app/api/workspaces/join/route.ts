@@ -1,9 +1,9 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSessionUser, WORKSPACE_COOKIE } from "@/lib/auth";
-import { getDb } from "@/lib/mongodb";
-import { logActivity } from "@/lib/activity";
+import { getSessionUser, WORKSPACE_COOKIE } from "@/backend/lib/auth";
+import { getDb } from "@/backend/lib/mongodb";
+import { logActivity } from "@/backend/lib/activity";
 
 const joinSchema = z.object({
   inviteCode: z.string().min(4).max(64),

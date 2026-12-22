@@ -22,7 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Label, Select, Textarea } from "@/components/ui/input";
 import { MotionPage, SkeletonBlock } from "@/components/ui/motion";
 import { useToast } from "@/components/ui/toast";
-import { formatDate, formatRelativeDeadline } from "@/lib/utils";
+import { formatDate, formatRelativeDeadline } from "@/shared/lib/utils";
 
 interface UnstopDetail {
   id: string;
