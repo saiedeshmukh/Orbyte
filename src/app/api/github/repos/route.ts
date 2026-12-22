@@ -1,6 +1,6 @@
 import { getSessionUser, noStoreJson } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
-import { fetchGitHubRepos } from "@/lib/github";
+import { decryptToken, fetchGitHubRepos } from "@/lib/github";
 
 export async function GET() {
   try {
@@ -14,7 +14,7 @@ export async function GET() {
       return noStoreJson({ connected: false, repos: [] });
     }
 
-    const res = await fetchGitHubRepos(conn.access_token);
+    const res = await fetchGitHubRepos(decryptToken(conn.access_token));
     if (res.status === 401) {
       await db
         .collection("github_connections")

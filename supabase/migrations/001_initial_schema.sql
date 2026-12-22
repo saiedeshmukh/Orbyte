@@ -1,4 +1,4 @@
--- HACKHUB Initial PostgreSQL Schema & RLS Policies
+-- ORBYTE Initial PostgreSQL Schema & RLS Policies
 -- Run this migration in your Supabase SQL Editor or via Supabase CLI
 
 -- Extensions

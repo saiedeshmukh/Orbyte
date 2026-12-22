@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   LayoutDashboard,
   Trophy,
@@ -14,18 +15,20 @@ import {
   Menu,
   X,
   Orbit,
-  Loader2,
   CheckCheck,
   Sparkles,
   Users,
   User,
   Sun,
   Moon,
-  ChevronDown,
+  Search,
+  Blocks,
+  Settings,
 } from "lucide-react";
 import { cn, formatDateTime, getInitials } from "@/lib/utils";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { AIAssistantDrawer } from "@/components/assistant/ai-assistant-drawer";
+import { CommandPalette } from "@/components/layout/command-palette";
 import { Button } from "@/components/ui/button";
 
 const NAV_ITEMS = [
@@ -33,7 +36,7 @@ const NAV_ITEMS = [
   { href: "/competitions", label: "Competitions", icon: Trophy },
   { href: "/tasks", label: "Tasks", icon: CheckSquare },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
-  { href: "/profile", label: "Profile / Settings", icon: UserCircle },
+  { href: "/integrations", label: "Integrations", icon: Blocks },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -44,18 +47,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     configError,
     user,
     profile,
-    workspaces,
     activeWorkspace,
+    myRole,
     notifications,
     unreadCount,
-    switchWorkspace,
+    clearWorkspace,
     markAllNotificationsRead,
   } = useWorkspace();
 
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [notifOpen, setNotifOpen] = React.useState(false);
   const [assistantOpen, setAssistantOpen] = React.useState(false);
-  const [wsMenuOpen, setWsMenuOpen] = React.useState(false);
+  const [cmdOpen, setCmdOpen] = React.useState(false);
   const [theme, setTheme] = React.useState<"dark" | "light">("dark");
 
   React.useEffect(() => {
@@ -73,9 +76,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const handleSignOut = async () => {
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem("orbyte_last_workspace");
-    }
+    clearWorkspace();
     await fetch("/api/auth/logout", { method: "POST", cache: "no-store" });
     router.push("/login");
     router.refresh();
@@ -83,10 +84,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[var(--bg-canvas)] flex items-center justify-center">
-        <div className="flex items-center gap-2.5 text-sm text-[var(--text-muted)]">
-          <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
-          Loading ORBYTE...
+      <div className="min-h-screen bg-[var(--bg-canvas)] orbyte-ambient-bg flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <motion.div
+            animate={{ rotate: 360 }}
+            transition={{ repeat: Infinity, duration: 3, ease: "linear" }}
+            className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] shadow-lg"
+          >
+            <Orbit className="h-5 w-5" />
+          </motion.div>
+          <p className="text-xs font-medium text-[var(--text-muted)] tracking-wide">
+            Initializing ORBYTE Command Center...
+          </p>
         </div>
       </div>
     );
@@ -119,22 +128,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex">
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/55 lg:hidden"
-          onClick={() => setMobileOpen(false)}
-        />
-      )}
+    <div className="min-h-screen bg-[var(--bg-canvas)] orbyte-ambient-bg text-[var(--text-primary)] flex">
+      <AnimatePresence>
+        {mobileOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden"
+            onClick={() => setMobileOpen(false)}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Left Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-64 border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col transition-transform duration-200 lg:static lg:translate-x-0",
+          "fixed inset-y-0 left-0 z-50 w-56 border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col transition-transform duration-200 lg:static lg:translate-x-0",
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >
-        <div className="flex h-14 items-center justify-between border-b border-[var(--border-subtle)] px-4">
+        <div className="flex h-12 items-center justify-between border-b border-[var(--border-subtle)] px-3.5">
           <Link href="/" className="flex items-center gap-2.5 group">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] transition-transform duration-150 group-hover:scale-105">
               <Orbit className="h-4 w-4" />
@@ -157,69 +171,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        {/* Active Workspace Pill (no workspace creation after signup) */}
-        <div className="px-3 pt-4 pb-3 space-y-2 relative">
+        {/* Active Account / Workspace Info (no switcher dropdown) */}
+        <div className="px-3 pt-4 pb-3 space-y-2">
           <div className="px-1.5">
             <span className="text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] font-semibold">
-              Workspace
+              Account
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => workspaces.length > 1 && setWsMenuOpen((v) => !v)}
-            className={cn(
-              "w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-xs border bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-primary)]",
-              workspaces.length > 1 && "hover:border-[var(--border-strong)] cursor-pointer"
-            )}
-          >
+          <div className="w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-xs border bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-primary)]">
             <span className="flex items-center gap-2 min-w-0">
               {activeWorkspace?.type === "personal" ? (
                 <User className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
               ) : (
                 <Users className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
               )}
-              <span className="truncate font-medium">{activeWorkspace?.name}</span>
+              <span className="truncate font-medium">
+                {activeWorkspace?.name || profile?.full_name || user.email}
+              </span>
             </span>
-            <span className="flex items-center gap-1 text-[10px] capitalize text-[var(--text-muted)] shrink-0">
-              {activeWorkspace?.type}
-              {workspaces.length > 1 && <ChevronDown className="h-3 w-3" />}
+            <span className="text-[10px] capitalize text-[var(--text-muted)] shrink-0">
+              {activeWorkspace?.type === "team"
+                ? myRole === "admin"
+                  ? "Team Admin"
+                  : "Team Member"
+                : "Personal"}
             </span>
-          </button>
-
-          {wsMenuOpen && workspaces.length > 1 && (
-            <>
-              <div className="fixed inset-0 z-40" onClick={() => setWsMenuOpen(false)} />
-              <div className="absolute left-3 right-3 z-50 mt-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-xl space-y-0.5">
-                {workspaces.map((ws) => {
-                  const isSelected = ws.id === activeWorkspace?.id;
-                  return (
-                    <button
-                      key={ws.id}
-                      type="button"
-                      onClick={() => {
-                        setWsMenuOpen(false);
-                        switchWorkspace(ws.id);
-                      }}
-                      className={cn(
-                        "w-full flex items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors cursor-pointer",
-                        isSelected
-                          ? "bg-[var(--accent-soft)] text-[var(--accent)] font-medium"
-                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
-                      )}
-                    >
-                      <span className="truncate">{ws.name}</span>
-                      <span className="text-[10px] capitalize opacity-75">{ws.type}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
+          </div>
         </div>
 
-        {/* 5 Navigation Sections */}
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-3 border-t border-[var(--border-subtle)]">
+        {/* Navigation */}
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5 py-2.5 border-t border-[var(--border-subtle)]">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active =
@@ -230,27 +212,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
                 className={cn(
-                  "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-all border",
+                  "relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors",
                   active
-                    ? "bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)]"
-                    : "text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] border-transparent"
+                    ? "text-[var(--text-primary)]"
+                    : "text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)]"
                 )}
               >
+                {active && (
+                  <motion.span
+                    layoutId="sidebar-active-pill"
+                    transition={{ type: "spring", stiffness: 400, damping: 34 }}
+                    className="absolute inset-0 rounded-md bg-[var(--accent-soft)] border border-[var(--accent-border)]"
+                  />
+                )}
                 <Icon
                   className={cn(
-                    "h-4 w-4 shrink-0",
+                    "relative z-10 h-3.5 w-3.5 shrink-0",
                     active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"
                   )}
                 />
-                <span className="truncate">{item.label}</span>
+                <span className="relative z-10 truncate">{item.label}</span>
               </Link>
             );
           })}
         </nav>
 
-        {/* Bottom User Card */}
-        <div className="border-t border-[var(--border-subtle)] p-3">
-          <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-2">
+        {/* Bottom Settings & User Card */}
+        <div className="border-t border-[var(--border-subtle)] p-2.5 space-y-1.5">
+          <Link
+            href="/profile"
+            onClick={() => setMobileOpen(false)}
+            className={cn(
+              "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors",
+              pathname === "/profile"
+                ? "bg-[var(--accent-soft)] text-[var(--text-primary)] border border-[var(--accent-border)]"
+                : "text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)]"
+            )}
+          >
+            <Settings className={cn("h-3.5 w-3.5 shrink-0", pathname === "/profile" ? "text-[var(--accent)]" : "text-[var(--text-muted)]")} />
+            <span>Settings</span>
+          </Link>
+          <div className="flex items-center justify-between gap-2 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5">
             <Link href="/profile" className="flex items-center gap-2.5 min-w-0">
               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[11px] font-semibold text-[var(--accent)]">
                 {getInitials(profile?.full_name, user.email)}
@@ -297,6 +299,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="hidden md:flex items-center gap-2 h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              title="Command Palette (Ctrl+K)"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span>Quick jump...</span>
+              <kbd className="ml-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-mono">
+                ⌘K
+              </kbd>
+            </button>
+
             <button
               type="button"
               onClick={toggleTheme}
@@ -403,6 +418,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <AIAssistantDrawer open={assistantOpen} onClose={() => setAssistantOpen(false)} />
+      <CommandPalette
+        open={cmdOpen}
+        onOpenChange={setCmdOpen}
+        onOpenAssistant={() => setAssistantOpen(true)}
+        onToggleTheme={toggleTheme}
+        theme={theme}
+      />
     </div>
   );
 }

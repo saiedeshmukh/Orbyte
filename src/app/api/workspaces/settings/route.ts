@@ -29,23 +29,35 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
-    await db.collection("workspaces").updateOne(
-      { id: workspaceId },
-      {
-        $set: {
-          name: String(body.name || "").trim(),
-          updated_at: new Date().toISOString(),
-        },
-      }
-    );
+    const updates: Record<string, unknown> = {
+      updated_at: new Date().toISOString(),
+    };
+
+    if (typeof body.name === "string" && body.name.trim()) {
+      updates.name = body.name.trim();
+    }
+
+    if (typeof body.github_enabled === "boolean") {
+      updates.github_enabled = body.github_enabled;
+    }
+
+    await db.collection("workspaces").updateOne({ id: workspaceId }, { $set: updates });
 
     await logActivity({
       workspaceId,
       userId: user.id,
       entityType: "workspace",
       entityId: workspaceId,
-      action: "workspace_updated",
-      summary: "Updated workspace settings",
+      action:
+        typeof body.github_enabled === "boolean"
+          ? body.github_enabled
+            ? "github_workspace_enabled"
+            : "github_workspace_disabled"
+          : "workspace_updated",
+      summary:
+        typeof body.github_enabled === "boolean"
+          ? `${body.github_enabled ? "Enabled" : "Disabled"} GitHub integration for workspace`
+          : "Updated workspace settings",
     });
 
     return NextResponse.json({ ok: true });

@@ -12,6 +12,7 @@ const signupSchema = z.object({
   password: z.string().min(6).max(128),
   accountType: z.enum(["personal", "team"]).default("personal"),
   teamName: z.string().max(80).optional(),
+  teamSize: z.number().int().min(1).max(50).optional(),
 });
 
 export const DEFAULT_NOTIFICATION_PREFS = {
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
 
     const email = parsed.data.email.trim().toLowerCase();
     const fullName = parsed.data.fullName.trim();
-    const { accountType, teamName } = parsed.data;
+    const { accountType, teamName, teamSize } = parsed.data;
     const db = await getDb();
 
     if (accountType === "team" && (!teamName || teamName.trim().length < 2)) {
@@ -98,6 +99,7 @@ export async function POST(request: Request) {
         name: cleanTeamName,
         slug: `${slugify(cleanTeamName)}-${Math.random().toString(36).slice(2, 6)}`,
         type: "team",
+        target_team_size: teamSize ?? 4,
         description: "Team competition workspace",
         invite_code: generatedInviteCode,
         created_by: userId,

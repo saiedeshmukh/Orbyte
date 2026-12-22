@@ -1,6 +1,6 @@
 import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
-import { fetchGitHubRepoActivity } from "@/lib/github";
+import { decryptToken, fetchGitHubRepoActivity } from "@/lib/github";
 
 export async function GET(request: Request) {
   try {
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     const conn = await db.collection("github_connections").findOne({ user_id: user.id });
     const token =
       conn && conn.status === "connected" && typeof conn.access_token === "string"
-        ? conn.access_token
+        ? decryptToken(conn.access_token)
         : null;
 
     if (!token || linked.length === 0) {

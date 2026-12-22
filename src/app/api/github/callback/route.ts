@@ -3,7 +3,12 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
-import { exchangeGitHubCode, fetchGitHubProfile } from "@/lib/github";
+import {
+  encryptToken,
+  exchangeGitHubCode,
+  fetchGitHubProfile,
+  getGitHubRedirectUri,
+} from "@/lib/github";
 import { GH_STATE_COOKIE } from "@/app/api/github/connect/route";
 
 export async function GET(request: Request) {
@@ -13,8 +18,9 @@ export async function GET(request: Request) {
   const ghError = searchParams.get("error");
 
   if (ghError) {
+    const mapped = ghError === "access_denied" ? "cancelled" : ghError;
     return NextResponse.redirect(
-      new URL(`/profile?github_error=${encodeURIComponent(ghError)}`, request.url)
+      new URL(`/profile?github_error=${encodeURIComponent(mapped)}`, request.url)
     );
   }
 
@@ -31,7 +37,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const tokenData = await exchangeGitHubCode(code);
+    const redirectUri = getGitHubRedirectUri(request.url);
+    const tokenData = await exchangeGitHubCode(code, redirectUri);
     const ghProfile = await fetchGitHubProfile(tokenData.access_token);
     if (!ghProfile.ok || !ghProfile.data) {
       throw new Error(ghProfile.error || "Failed to fetch GitHub profile");
@@ -51,8 +58,9 @@ export async function GET(request: Request) {
           github_avatar_url: ghProfile.data.avatar_url,
           github_profile_url: ghProfile.data.html_url,
           scope: tokenData.scope,
-          access_token: tokenData.access_token,
+          access_token: encryptToken(tokenData.access_token),
           status: "connected",
+          last_sync_error: null,
           updated_at: now,
         },
         $setOnInsert: {
@@ -73,6 +81,7 @@ export async function GET(request: Request) {
     return response;
   } catch (err) {
     const msg = err instanceof Error ? err.message : "oauth_failed";
+    console.error("[ORBYTE GitHub OAuth Callback Error]:", msg);
     return NextResponse.redirect(
       new URL(`/profile?github_error=${encodeURIComponent(msg)}`, request.url)
     );

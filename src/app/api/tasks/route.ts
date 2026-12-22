@@ -61,9 +61,11 @@ export async function POST(request: Request) {
       description: body.description ?? null,
       assigned_to: body.assigned_to ?? null,
       priority: body.priority || "medium",
+      start_date: body.start_date ?? null,
       due_date: body.due_date ?? null,
       status,
       completed_at: status === "completed" ? now : null,
+      completed_by: status === "completed" ? user.id : null,
       updated_at: now,
     };
 
@@ -95,6 +97,37 @@ export async function POST(request: Request) {
         created_by: user.id,
         created_at: now,
         updated_at: now,
+      });
+    }
+
+    // Create notification on task assignment or completion
+    if (doc.assigned_to && doc.assigned_to !== user.id && !isEdit) {
+      await db.collection("notifications").insertOne({
+        id: crypto.randomUUID(),
+        workspace_id: workspaceId,
+        user_id: doc.assigned_to,
+        competition_id: doc.competition_id,
+        round_id: null,
+        task_id: id,
+        type: "task_assigned",
+        title: "New Task Assigned",
+        message: `You were assigned "${doc.title}".`,
+        is_read: false,
+        created_at: now,
+      });
+    } else if (status === "completed") {
+      await db.collection("notifications").insertOne({
+        id: crypto.randomUUID(),
+        workspace_id: workspaceId,
+        user_id: user.id,
+        competition_id: doc.competition_id,
+        round_id: null,
+        task_id: id,
+        type: "task_completed",
+        title: "Task Completed",
+        message: `"${doc.title}" was marked completed.`,
+        is_read: false,
+        created_at: now,
       });
     }
 

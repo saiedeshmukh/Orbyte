@@ -8,7 +8,7 @@ export default function AppGroupLayout({ children }: { children: React.ReactNode
       <React.Suspense
         fallback={
           <div className="min-h-screen bg-[#090a0c] flex items-center justify-center text-xs text-zinc-400">
-            Loading HACKHUB...
+            Loading Orbyte...
           </div>
         }
       >

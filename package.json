@@ -1,5 +1,5 @@
 {
-  "name": "hackhub",
+  "name": "orbyte",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -15,6 +15,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
+    "framer-motion": "^15.0.3",
     "jose": "^6.3.1",
     "lucide-react": "^1.94.0",
     "mongodb": "^7.10.1",

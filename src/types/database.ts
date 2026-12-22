@@ -76,6 +76,7 @@ export interface Workspace {
   name: string;
   slug: string;
   type: WorkspaceType;
+  target_team_size?: number;
   description: string | null;
   invite_code: string;
   created_by: string | null;
@@ -175,8 +176,10 @@ export interface Task {
   description: string | null;
   assigned_to: string | null;
   priority: TaskPriority;
+  start_date?: string | null;
   due_date: string | null;
   status: TaskStatus;
+  completed_by?: string | null;
   created_by: string | null;
   completed_at: string | null;
   created_at: string;
@@ -265,6 +268,11 @@ export interface CalendarEvent {
   end_at: string | null;
   all_day: boolean;
   location_or_url: string | null;
+  source?: string | null;
+  source_url?: string | null;
+  shared_with_team?: boolean;
+  reminder_days?: number[];
+  status?: "active" | "cancelled";
   created_by: string | null;
   created_at: string;
   updated_at: string;

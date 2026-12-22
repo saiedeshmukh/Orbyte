@@ -3,20 +3,24 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Orbit, ArrowRight, Loader2, User, Users, Copy, Check } from "lucide-react";
+import { Orbit, ArrowRight, Loader2, User, Users, Copy, Check, Sparkles } from "lucide-react";
+import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
+import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
 type AccountType = "personal" | "team";
 
 export default function SignupPage() {
   const router = useRouter();
+  const { toast } = useToast();
   const [accountType, setAccountType] = React.useState<AccountType>("personal");
   const [fullName, setFullName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [teamName, setTeamName] = React.useState("");
+  const [teamSize, setTeamSize] = React.useState("4");
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -41,6 +45,7 @@ export default function SignupPage() {
           password,
           accountType,
           teamName: accountType === "team" ? teamName.trim() : undefined,
+          teamSize: accountType === "team" ? Math.max(1, Math.min(50, Number(teamSize) || 1)) : undefined,
         }),
       });
       const data = await res.json();
@@ -62,21 +67,31 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] flex items-center justify-center p-4">
-      <div className="w-full max-w-md space-y-6 animate-page-enter">
+    <div className="relative min-h-screen bg-[var(--bg-canvas)] orbyte-ambient-bg flex items-center justify-center p-4 overflow-hidden">
+      <div className="pointer-events-none absolute inset-0 orbyte-grid-pattern opacity-45" />
+      <motion.div
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+        className="relative z-10 w-full max-w-md space-y-6"
+      >
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]">
-            <Orbit className="h-5 w-5" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] shadow-lg">
+            <Orbit className="h-6 w-6" />
           </div>
-          <h1 className="mt-4 text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Create your ORBYTE account
+          <span className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+            <Sparkles className="h-3 w-3" />
+            Launch Your Orbit
+          </span>
+          <h1 className="mt-3 text-2xl font-bold tracking-tight text-[var(--text-primary)]">
+            Create your <span className="gradient-text">ORBYTE</span> account
           </h1>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             Every Opportunity. One Orbit. Zero Missed Moments.
           </p>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
+        <div className="rounded-2xl glass-panel p-6 shadow-2xl">
           {createdInviteCode ? (
             <div className="space-y-4 text-center">
               <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent)]">
@@ -102,6 +117,7 @@ export default function SignupPage() {
                   onClick={() => {
                     navigator.clipboard.writeText(createdInviteCode);
                     setCopied(true);
+                    toast({ title: "Invite code copied", variant: "success" });
                     setTimeout(() => setCopied(false), 2000);
                   }}
                 >
@@ -188,16 +204,30 @@ export default function SignupPage() {
               </div>
 
               {accountType === "team" && (
-                <div>
-                  <Label htmlFor="teamName">Team Name *</Label>
-                  <Input
-                    id="teamName"
-                    type="text"
-                    required
-                    placeholder="e.g., Team Orbyte"
-                    value={teamName}
-                    onChange={(e) => setTeamName(e.target.value)}
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
+                    <Label htmlFor="teamName">Team Name *</Label>
+                    <Input
+                      id="teamName"
+                      type="text"
+                      required
+                      placeholder="e.g., Team Orbyte"
+                      value={teamName}
+                      onChange={(e) => setTeamName(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="teamSize">Team Members</Label>
+                    <Input
+                      id="teamSize"
+                      type="number"
+                      min={1}
+                      max={50}
+                      required
+                      value={teamSize}
+                      onChange={(e) => setTeamSize(e.target.value)}
+                    />
+                  </div>
                 </div>
               )}
 
@@ -247,7 +277,7 @@ export default function SignupPage() {
             Sign in
           </Link>
         </p>
-      </div>
+      </motion.div>
     </div>
   );
 }

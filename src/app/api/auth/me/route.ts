@@ -9,7 +9,6 @@ export async function GET() {
     if (!user) {
       return noStoreJson({
         user: null,
-        workspaces: [],
         activeWorkspace: null,
         members: [],
         myRole: null,
@@ -27,7 +26,6 @@ export async function GET() {
     if (memberships.length === 0) {
       return noStoreJson({
         user,
-        workspaces: [],
         activeWorkspace: null,
         members: [],
         myRole: null,
@@ -37,7 +35,7 @@ export async function GET() {
 
     const wsIds = memberships.map((m) => m.workspace_id);
     // Strict isolation: personal workspaces must also be owned by this user
-    const workspaces = await db
+    const authorizedWorkspaces = await db
       .collection("workspaces")
       .find(
         {
@@ -53,17 +51,16 @@ export async function GET() {
     const cookieWsId = cookieStore.get(WORKSPACE_COOKIE)?.value;
     const dbLastWsId = user.last_active_workspace_id;
 
-    // Source of truth: persistent DB field first, then cookie, then first authorized workspace
+    // Resolve ONLY the single active workspace for this authenticated user
     const activeWorkspace =
-      workspaces.find((w) => w.id === dbLastWsId) ??
-      workspaces.find((w) => w.id === cookieWsId) ??
-      workspaces[0] ??
+      authorizedWorkspaces.find((w) => w.id === dbLastWsId) ??
+      authorizedWorkspaces.find((w) => w.id === cookieWsId) ??
+      authorizedWorkspaces[0] ??
       null;
 
     if (!activeWorkspace) {
       return noStoreJson({
         user,
-        workspaces: [],
         activeWorkspace: null,
         members: [],
         myRole: null,
@@ -98,7 +95,6 @@ export async function GET() {
 
     return noStoreJson({
       user,
-      workspaces,
       activeWorkspace,
       members,
       myRole: activeMembership?.role ?? "member",

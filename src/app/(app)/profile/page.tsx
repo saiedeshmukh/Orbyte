@@ -37,6 +37,9 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
+import { MotionPage } from "@/components/ui/motion";
+import { useToast } from "@/components/ui/toast";
+import { GitHubWorkspacePanel } from "@/components/github/github-workspace-panel";
 import type {
   Achievement,
   AchievementOutcome,
@@ -47,9 +50,9 @@ import type {
 import type { GitHubRepoSummary } from "@/lib/github";
 
 export default function ProfilePage() {
-  const { user, profile, workspaces, activeWorkspace, members, myRole, refreshWorkspace } =
+  const { user, profile, activeWorkspace, members, myRole, refreshWorkspace } =
     useWorkspace();
-  const [cleaningUp, setCleaningUp] = React.useState(false);
+  const { toast } = useToast();
 
   // Profile state
   const [fullName, setFullName] = React.useState(profile?.full_name ?? "");
@@ -342,13 +345,14 @@ export default function ProfilePage() {
     link.download = `orbyte-history-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+    toast({ title: "Achievement history exported", description: "Downloaded CSV report", variant: "success" });
   };
 
   return (
-    <div className="space-y-6">
+    <MotionPage className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
             Profile / Settings
           </h1>
           <p className="text-xs text-[var(--text-muted)]">
@@ -356,22 +360,6 @@ export default function ProfilePage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {workspaces.length > 1 && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={cleaningUp}
-              onClick={async () => {
-                setCleaningUp(true);
-                await fetch("/api/workspaces/cleanup", { method: "POST", cache: "no-store" });
-                await refreshWorkspace();
-                setCleaningUp(false);
-              }}
-            >
-              {cleaningUp && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              Clean Empty Duplicates
-            </Button>
-          )}
           <Button variant="outline" size="sm" onClick={exportCsv} disabled={achievements.length === 0}>
             <Download className="h-3.5 w-3.5" />
             Export History
@@ -391,186 +379,16 @@ export default function ProfilePage() {
         <Card><CardContent className="p-4"><span className="text-[11px] text-[var(--text-muted)]">Wins & Finalists</span><p className="mt-1.5 text-2xl font-semibold text-[var(--accent)] tabular-nums">{stats.winsAndFinalists}</p></CardContent></Card>
       </div>
 
-      {/* GitHub Integration Card */}
-      <Card>
-        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <GitBranch className="h-4 w-4 text-[var(--accent)]" />
-              GitHub Integration
-            </CardTitle>
-            <CardDescription>
-              Optional OAuth connection to discover project repositories and track commits, issues, and PRs.
-            </CardDescription>
-          </div>
-          <Badge variant={ghConnected ? "accent" : "outline"}>
-            {ghConnected ? `Connected as @${ghConnection?.github_login}` : "Not Connected"}
-          </Badge>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {!ghConnected ? (
-            <div className="space-y-4">
-              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 p-4 space-y-2 text-xs">
-                <p className="font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-[var(--accent)]" />
-                  Permissions & Privacy Disclosure
-                </p>
-                <p className="text-[var(--text-secondary)] leading-relaxed">
-                  ORBYTE requests the minimum necessary permissions to identify your hackathon repositories and display recent commits, issues, and pull requests:
-                </p>
-                <ul className="list-disc list-inside space-y-1 text-[var(--text-muted)]">
-                  <li><code className="text-[var(--text-primary)]">read:user</code> — Read your GitHub username and profile avatar.</li>
-                  <li><code className="text-[var(--text-primary)]">public_repo</code> — Read public repositories and their commit/PR activity.</li>
-                </ul>
-                <label className="flex items-center gap-2 pt-1.5 text-xs text-[var(--text-primary)] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={includePrivate}
-                    onChange={(e) => setIncludePrivate(e.target.checked)}
-                    className="h-4 w-4 accent-[var(--accent)]"
-                  />
-                  Also authorize private repositories (<code className="text-[var(--text-muted)]">repo</code> scope)
-                </label>
-              </div>
-
-              {!ghConfigured && (
-                <p className="text-xs text-[var(--text-muted)]">
-                  Note: Set <code className="text-[var(--accent)]">GITHUB_CLIENT_ID</code> and{" "}
-                  <code className="text-[var(--accent)]">GITHUB_CLIENT_SECRET</code> in{" "}
-                  <code>.env.local</code> to enable OAuth redirects. ORBYTE works normally without GitHub connected.
-                </p>
-              )}
-
-              <Button
-                size="sm"
-                disabled={!ghConfigured}
-                onClick={() => {
-                  window.location.href = `/api/github/connect?includePrivate=${includePrivate ? "1" : "0"}`;
-                }}
-              >
-                <GitBranch className="h-3.5 w-3.5" />
-                Connect GitHub
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 p-3.5">
-                <div className="flex items-center gap-3">
-                  {ghConnection?.github_avatar_url && (
-                    <img
-                      src={ghConnection.github_avatar_url}
-                      alt={ghConnection.github_login}
-                      className="h-9 w-9 rounded-full border border-[var(--border-subtle)]"
-                    />
-                  )}
-                  <div>
-                    <a
-                      href={ghConnection?.github_profile_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-sm font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] inline-flex items-center gap-1"
-                    >
-                      {ghConnection?.github_name || ghConnection?.github_login}
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                    <p className="text-[11px] text-[var(--text-muted)]">
-                      @{ghConnection?.github_login} • Scope: {ghConnection?.scope}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button variant="outline" size="sm" onClick={fetchGitHubRepos} disabled={ghLoadingRepos}>
-                    {ghLoadingRepos ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <RefreshCw className="h-3.5 w-3.5" />
-                    )}
-                    Discover Repos
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      window.location.href = `/api/github/connect?includePrivate=${includePrivate ? "1" : "0"}`;
-                    }}
-                  >
-                    Reconnect
-                  </Button>
-                  <Button variant="destructive" size="sm" onClick={handleDisconnectGitHub}>
-                    <Unlink className="h-3.5 w-3.5" />
-                    Disconnect
-                  </Button>
-                </div>
-              </div>
-
-              {ghError && <p className="text-xs text-red-400">{ghError}</p>}
-              {linkStatus && <p className="text-xs text-[var(--accent)]">{linkStatus}</p>}
-
-              {ghRepos.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold text-[var(--text-secondary)]">
-                    Authorized Repositories ({ghRepos.length}) — Link to a competition
-                  </p>
-                  <div className="max-h-64 overflow-y-auto divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)]">
-                    {ghRepos.map((repo) => (
-                      <div
-                        key={repo.id}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <a
-                            href={repo.html_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="font-medium text-[var(--text-primary)] hover:text-[var(--accent)]"
-                          >
-                            {repo.full_name}
-                          </a>
-                          <p className="text-[11px] text-[var(--text-muted)] truncate">
-                            {repo.description || "No description"} {repo.language ? `• ${repo.language}` : ""}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <Select
-                            className="h-7 text-[11px] w-40"
-                            value={linkTargetComp[repo.full_name] ?? competitions[0]?.id ?? ""}
-                            onChange={(e) =>
-                              setLinkTargetComp((prev) => ({
-                                ...prev,
-                                [repo.full_name]: e.target.value,
-                              }))
-                            }
-                          >
-                            {competitions.length === 0 ? (
-                              <option value="">No competitions</option>
-                            ) : (
-                              competitions.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.name}
-                                </option>
-                              ))
-                            )}
-                          </Select>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            className="h-7 text-[11px]"
-                            disabled={competitions.length === 0}
-                            onClick={() => handleLinkRepo(repo)}
-                          >
-                            Link
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      {/* GitHub Integration Suite */}
+      {activeWorkspace?.id && user?.id && (
+        <GitHubWorkspacePanel
+          workspaceId={activeWorkspace.id}
+          workspaceType={activeWorkspace.type}
+          userId={user.id}
+          myRole={myRole}
+          competitions={competitions}
+        />
+      )}
 
       {/* Profile + Workspace Settings */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -940,6 +758,6 @@ export default function ProfilePage() {
           </div>
         </form>
       </Dialog>
-    </div>
+    </MotionPage>
   );
 }
