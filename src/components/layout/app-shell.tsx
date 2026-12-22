@@ -3,22 +3,18 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import {
   LayoutDashboard,
   Trophy,
   CheckSquare,
   CalendarDays,
-  UserCircle,
   Bell,
   LogOut,
   Menu,
   X,
-  Orbit,
   CheckCheck,
   Sparkles,
-  Users,
-  User,
   Sun,
   Moon,
   Search,
@@ -29,6 +25,8 @@ import { cn, formatDateTime, getInitials } from "@/lib/utils";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { AIAssistantDrawer } from "@/components/assistant/ai-assistant-drawer";
 import { CommandPalette } from "@/components/layout/command-palette";
+import { AuroraBackground } from "@/components/layout/aurora-background";
+import { OrbyteLogo } from "@/components/ui/orbyte-logo";
 import { Button } from "@/components/ui/button";
 
 const NAV_ITEMS = [
@@ -57,6 +55,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [notifOpen, setNotifOpen] = React.useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = React.useState(false);
   const [assistantOpen, setAssistantOpen] = React.useState(false);
   const [cmdOpen, setCmdOpen] = React.useState(false);
   const [theme, setTheme] = React.useState<"dark" | "light">("dark");
@@ -84,20 +83,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[var(--bg-canvas)] orbyte-ambient-bg flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <motion.div
-            animate={{ rotate: 360 }}
-            transition={{ repeat: Infinity, duration: 3, ease: "linear" }}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] shadow-lg"
-          >
-            <Orbit className="h-5 w-5" />
-          </motion.div>
-          <p className="text-xs font-medium text-[var(--text-muted)] tracking-wide">
-            Initializing ORBYTE Command Center...
-          </p>
+      <MotionConfig reducedMotion="user">
+        <div className="min-h-screen bg-[var(--bg-canvas)] orbyte-ambient-bg flex items-center justify-center relative">
+          <AuroraBackground />
+          <div className="relative z-10 flex flex-col items-center gap-3">
+            <OrbyteLogo size="lg" showWordmark={false} animateIntro />
+            <p className="text-xs font-medium text-[var(--text-muted)] tracking-wide">
+              Entering ORBYTE...
+            </p>
+          </div>
         </div>
-      </div>
+      </MotionConfig>
     );
   }
 
@@ -127,221 +123,113 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const roleLabel =
+    activeWorkspace?.type === "team"
+      ? myRole === "admin"
+        ? "Team Admin"
+        : "Team Member"
+      : "Personal";
+
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] orbyte-ambient-bg text-[var(--text-primary)] flex">
-      <AnimatePresence>
-        {mobileOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden"
-            onClick={() => setMobileOpen(false)}
-          />
-        )}
-      </AnimatePresence>
+    <MotionConfig reducedMotion="user">
+    <div className="min-h-screen bg-[var(--bg-canvas)] orbyte-ambient-bg text-[var(--text-primary)] relative flex flex-col">
+      <AuroraBackground />
 
-      {/* Left Sidebar */}
-      <aside
-        className={cn(
-          "fixed inset-y-0 left-0 z-50 w-56 border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col transition-transform duration-200 lg:static lg:translate-x-0",
-          mobileOpen ? "translate-x-0" : "-translate-x-full"
-        )}
-      >
-        <div className="flex h-12 items-center justify-between border-b border-[var(--border-subtle)] px-3.5">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] transition-transform duration-150 group-hover:scale-105">
-              <Orbit className="h-4 w-4" />
-            </div>
-            <div>
-              <span className="text-[13px] font-semibold tracking-[0.14em] text-[var(--text-primary)]">
-                ORBYTE
-              </span>
-              <p className="text-[10px] text-[var(--text-muted)] leading-none mt-0.5">
-                COMMAND CENTER
-              </p>
-            </div>
-          </Link>
-          <button
-            type="button"
-            className="lg:hidden rounded-md p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-            onClick={() => setMobileOpen(false)}
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Active Account / Workspace Info (no switcher dropdown) */}
-        <div className="px-3 pt-4 pb-3 space-y-2">
-          <div className="px-1.5">
-            <span className="text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] font-semibold">
-              Account
-            </span>
-          </div>
-
-          <div className="w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-xs border bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-primary)]">
-            <span className="flex items-center gap-2 min-w-0">
-              {activeWorkspace?.type === "personal" ? (
-                <User className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
-              ) : (
-                <Users className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
-              )}
-              <span className="truncate font-medium">
-                {activeWorkspace?.name || profile?.full_name || user.email}
-              </span>
-            </span>
-            <span className="text-[10px] capitalize text-[var(--text-muted)] shrink-0">
-              {activeWorkspace?.type === "team"
-                ? myRole === "admin"
-                  ? "Team Admin"
-                  : "Team Member"
-                : "Personal"}
-            </span>
-          </div>
-        </div>
-
-        {/* Navigation */}
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5 py-2.5 border-t border-[var(--border-subtle)]">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active =
-              item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className={cn(
-                  "relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors",
-                  active
-                    ? "text-[var(--text-primary)]"
-                    : "text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)]"
-                )}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="sidebar-active-pill"
-                    transition={{ type: "spring", stiffness: 400, damping: 34 }}
-                    className="absolute inset-0 rounded-md bg-[var(--accent-soft)] border border-[var(--accent-border)]"
-                  />
-                )}
-                <Icon
-                  className={cn(
-                    "relative z-10 h-3.5 w-3.5 shrink-0",
-                    active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"
-                  )}
-                />
-                <span className="relative z-10 truncate">{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* Bottom Settings & User Card */}
-        <div className="border-t border-[var(--border-subtle)] p-2.5 space-y-1.5">
-          <Link
-            href="/profile"
-            onClick={() => setMobileOpen(false)}
-            className={cn(
-              "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors",
-              pathname === "/profile"
-                ? "bg-[var(--accent-soft)] text-[var(--text-primary)] border border-[var(--accent-border)]"
-                : "text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)]"
-            )}
-          >
-            <Settings className={cn("h-3.5 w-3.5 shrink-0", pathname === "/profile" ? "text-[var(--accent)]" : "text-[var(--text-muted)]")} />
-            <span>Settings</span>
-          </Link>
-          <div className="flex items-center justify-between gap-2 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5">
-            <Link href="/profile" className="flex items-center gap-2.5 min-w-0">
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[11px] font-semibold text-[var(--accent)]">
-                {getInitials(profile?.full_name, user.email)}
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-[var(--text-primary)] truncate">
-                  {profile?.full_name || user.email?.split("@")[0]}
-                </p>
-                <p className="text-[10px] text-[var(--text-muted)] truncate">
-                  {profile?.role_title || "Competitor"}
-                </p>
-              </div>
-            </Link>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              title="Sign out"
-              className="rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      </aside>
-
-      {/* Main Workspace */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/90 backdrop-blur-sm px-4 lg:px-8">
-          <div className="flex items-center gap-3">
+      {/* Floating Translucent Top Navigation */}
+      <div className="sticky top-0 z-40 px-4 pt-3 sm:px-6">
+        <header className="mx-auto max-w-6xl glass-panel rounded-2xl px-3.5 py-2 flex items-center justify-between gap-3 shadow-lg">
+          {/* Left: Brand + Workspace Pill */}
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               className="lg:hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              aria-label="Open navigation"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <div className="hidden sm:flex items-center gap-2 text-xs text-[var(--text-muted)]">
-              <span className="font-medium text-[var(--text-primary)]">
-                {activeWorkspace?.name}
+
+            <Link href="/" className="shrink-0">
+              <OrbyteLogo size="sm" />
+            </Link>
+
+            <span className="hidden sm:inline-block h-4 w-px bg-[var(--border-subtle)]" />
+
+            <div className="hidden sm:flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 px-2.5 py-1 text-[11px] min-w-0">
+              <span className="font-medium text-[var(--text-primary)] truncate max-w-[130px]">
+                {activeWorkspace?.name || profile?.full_name || user.email}
               </span>
-              <span>•</span>
-              <span className="capitalize">{activeWorkspace?.type}</span>
+              <span className="text-[10px] text-[var(--text-muted)] shrink-0">• {roleLabel}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          {/* Center: Floating Nav Links (Desktop) */}
+          <nav className="hidden lg:flex items-center gap-1">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active =
+                item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "relative flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors",
+                    active
+                      ? "text-[var(--text-primary)]"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="floating-nav-pill"
+                      transition={{ type: "spring", stiffness: 400, damping: 32 }}
+                      className="absolute inset-0 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)]"
+                    />
+                  )}
+                  <Icon
+                    className={cn(
+                      "relative z-10 h-3.5 w-3.5",
+                      active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"
+                    )}
+                  />
+                  <span className="relative z-10">{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+
+          {/* Right: Search, Assistant, Notifications, Theme, Profile */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
-              className="hidden md:flex items-center gap-2 h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
-              title="Command Palette (Ctrl+K)"
+              className="hidden md:flex items-center gap-1.5 h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 px-2.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              title="Quick Search (Ctrl+K)"
             >
-              <Search className="h-3.5 w-3.5" />
-              <span>Quick jump...</span>
-              <kbd className="ml-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-mono">
-                ⌘K
-              </kbd>
+              <Search className="h-3 w-3" />
+              <kbd className="font-mono text-[10px]">⌘K</kbd>
             </button>
 
             <button
               type="button"
               onClick={toggleTheme}
-              title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              title={theme === "dark" ? "Light theme" : "Dark theme"}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             >
               {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
 
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 text-xs border-[var(--accent-border)] text-[var(--accent)] hover:bg-[var(--accent-soft)]"
-              onClick={() => setAssistantOpen(true)}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Assistant</span>
-            </Button>
-
-            <Link href="/competitions?new=1">
-              <Button size="sm" className="h-8 text-xs">
-                + New Competition
-              </Button>
-            </Link>
-
+            {/* Notifications Bell */}
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setNotifOpen((v) => !v)}
-                className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  setNotifOpen((v) => !v);
+                }}
+                className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                aria-label="Notifications"
               >
                 <Bell className="h-3.5 w-3.5" />
                 {unreadCount > 0 && (
@@ -354,10 +242,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {notifOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setNotifOpen(false)} />
-                  <div className="absolute right-0 z-50 mt-2 w-80 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl animate-page-enter">
+                  <div className="absolute right-0 z-50 mt-2 w-80 rounded-xl glass-panel shadow-2xl animate-page-enter">
                     <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3.5 py-2.5">
                       <span className="text-xs font-semibold text-[var(--text-primary)]">
-                        Alerts & Reminders
+                        Notifications
                       </span>
                       {unreadCount > 0 && (
                         <button
@@ -406,16 +294,139 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </>
               )}
             </div>
+
+            {/* Profile & Settings Dropdown */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifOpen(false);
+                  setProfileMenuOpen((v) => !v);
+                }}
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[11px] font-semibold text-[var(--accent)] hover:opacity-90 transition-opacity cursor-pointer"
+                title={profile?.full_name || user.email}
+              >
+                {getInitials(profile?.full_name, user.email)}
+              </button>
+
+              {profileMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setProfileMenuOpen(false)} />
+                  <div className="absolute right-0 z-50 mt-2 w-56 rounded-xl glass-panel shadow-2xl p-1.5 animate-page-enter text-xs">
+                    <div className="px-2.5 py-2 border-b border-[var(--border-subtle)] mb-1">
+                      <p className="font-semibold text-[var(--text-primary)] truncate">
+                        {profile?.full_name || user.email?.split("@")[0]}
+                      </p>
+                      <p className="text-[10px] text-[var(--text-muted)] truncate">{user.email}</p>
+                    </div>
+                    <Link
+                      href="/profile"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                    >
+                      <Settings className="h-3.5 w-3.5" />
+                      Settings & Workspace
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      Sign out
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </header>
-
-        <main
-          key={pathname}
-          className="flex-1 p-5 lg:p-8 max-w-[1360px] w-full mx-auto animate-page-enter"
-        >
-          {children}
-        </main>
       </div>
+
+      {/* Mobile Drawer */}
+      <AnimatePresence>
+        {mobileOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs lg:hidden"
+              onClick={() => setMobileOpen(false)}
+            />
+            <motion.aside
+              initial={{ x: "-100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "-100%" }}
+              transition={{ type: "spring", stiffness: 360, damping: 34 }}
+              className="fixed inset-y-0 left-0 z-50 w-64 glass-panel border-r border-[var(--border-subtle)] flex flex-col p-3 lg:hidden"
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
+                <span className="text-xs font-semibold tracking-[0.16em] text-[var(--text-primary)]">
+                  ORBYTE
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded-md p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <nav className="flex-1 space-y-1 py-3">
+                {NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const active =
+                    item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMobileOpen(false)}
+                      className={cn(
+                        "flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium",
+                        active
+                          ? "bg-[var(--accent-soft)] text-[var(--text-primary)] border border-[var(--accent-border)]"
+                          : "text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]"
+                      )}
+                    >
+                      <Icon className="h-4 w-4" />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+                <Link
+                  href="/profile"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]"
+                >
+                  <Settings className="h-4 w-4" />
+                  Settings
+                </Link>
+              </nav>
+            </motion.aside>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* Spacious Centered Main Workspace */}
+      <main
+        key={pathname}
+        className="relative z-10 flex-1 px-4 py-6 sm:px-6 lg:py-8 max-w-6xl w-full mx-auto animate-page-enter"
+      >
+        {children}
+      </main>
+
+      {/* Floating ORBYTE AI Access Pill */}
+      <button
+        type="button"
+        onClick={() => setAssistantOpen(true)}
+        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full gradient-accent-btn px-4 py-2.5 text-xs font-semibold shadow-2xl transition-transform hover:scale-105 cursor-pointer"
+        aria-label="Open ORBYTE AI"
+      >
+        <Sparkles className="h-3.5 w-3.5" />
+        <span>ORBYTE AI</span>
+      </button>
 
       <AIAssistantDrawer open={assistantOpen} onClose={() => setAssistantOpen(false)} />
       <CommandPalette
@@ -426,5 +437,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         theme={theme}
       />
     </div>
+    </MotionConfig>
   );
 }

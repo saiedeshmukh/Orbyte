@@ -144,27 +144,39 @@ export default function OverviewPage() {
   const firstName = (profile?.full_name || profile?.email || "Competitor").split(" ")[0];
 
   return (
-    <MotionPage className="space-y-5">
-      {/* Editorial Top Bar */}
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between border-b border-[var(--border-subtle)] pb-4">
-        <div>
-          <p className="text-[11px] font-medium text-[var(--text-muted)]">
-            {activeWorkspace?.name}
-          </p>
-          <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-            {getGreeting()}, {firstName}
-          </h1>
-        </div>
-        <div className="flex items-center gap-4 text-xs text-[var(--text-muted)]">
-          <span>
-            <strong className="text-[var(--text-primary)] font-medium">{upcomingDeadlines.length}</strong> upcoming
-          </span>
-          <span>
-            <strong className="text-[var(--text-primary)] font-medium">{activeProjects.length}</strong> active
-          </span>
-          <span>
-            <strong className="text-[var(--text-primary)] font-medium">{pendingTasks.length}</strong> pending tasks
-          </span>
+    <MotionPage className="space-y-8">
+      {/* Centered Editorial Hero */}
+      <div className="mx-auto max-w-2xl text-center pt-2 pb-2 space-y-3">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1 text-[11px] font-medium text-[var(--accent)]">
+          {activeWorkspace?.name || "Workspace"}
+        </span>
+        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)]">
+          {getGreeting()}, <span className="gradient-text">{firstName}</span>
+        </h1>
+        <p className="text-xs sm:text-sm text-[var(--text-muted)]">
+          {upcomingDeadlines.length} upcoming deadline{upcomingDeadlines.length === 1 ? "" : "s"} •{" "}
+          {activeProjects.length} active project{activeProjects.length === 1 ? "" : "s"} •{" "}
+          {pendingTasks.length} pending task{pendingTasks.length === 1 ? "" : "s"}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <Link href="/competitions?new=1">
+            <Button size="sm">
+              <Plus className="h-3.5 w-3.5" />
+              New Competition
+            </Button>
+          </Link>
+          <Link href="/tasks">
+            <Button size="sm" variant="outline">
+              <CheckSquare className="h-3.5 w-3.5" />
+              Tasks
+            </Button>
+          </Link>
+          <Link href="/integrations">
+            <Button size="sm" variant="outline">
+              <Trophy className="h-3.5 w-3.5" />
+              Integrations
+            </Button>
+          </Link>
         </div>
       </div>
 

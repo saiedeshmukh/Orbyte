@@ -100,7 +100,7 @@ export default function IntegrationsHubPage() {
           {/* Unstop Integration Card */}
           <MotionItem>
             <Card className="relative overflow-hidden h-full flex flex-col justify-between hover:-translate-y-0.5">
-              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 via-blue-500 to-cyan-400" />
+              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#39ff9c] via-[#21d4c5] to-[#50ddf5]" />
               <CardHeader className="space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
@@ -166,7 +166,7 @@ export default function IntegrationsHubPage() {
           {/* GitHub Integration Card */}
           <MotionItem>
             <Card className="relative overflow-hidden h-full flex flex-col justify-between hover:-translate-y-0.5">
-              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-500 via-orange-500 to-emerald-400" />
+              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#50ddf5] via-[#21d4c5] to-[#9670ff]" />
               <CardHeader className="space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">

@@ -3,11 +3,13 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Orbit, ArrowRight, Loader2, Sparkles } from "lucide-react";
+import { ArrowRight, Loader2, Sparkles } from "lucide-react";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
+import { AuroraBackground } from "@/components/layout/aurora-background";
+import { OrbyteLogo } from "@/components/ui/orbyte-logo";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -45,6 +47,7 @@ export default function LoginPage() {
   return (
     <div className="relative min-h-screen bg-[var(--bg-canvas)] orbyte-ambient-bg flex items-center justify-center p-4 overflow-hidden">
       <div className="pointer-events-none absolute inset-0 orbyte-grid-pattern opacity-45" />
+      <AuroraBackground />
       <motion.div
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
@@ -52,9 +55,7 @@ export default function LoginPage() {
         className="relative z-10 w-full max-w-md space-y-6"
       >
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] shadow-lg">
-            <Orbit className="h-6 w-6" />
-          </div>
+          <OrbyteLogo size="lg" showWordmark={false} animateIntro />
           <span className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
             <Sparkles className="h-3 w-3" />
             ORBYTE Command Center

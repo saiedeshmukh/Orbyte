@@ -483,9 +483,18 @@ export function AIAssistantDrawer({
                 </motion.div>
               ))}
               {loading && (
-                <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
-                  Thinking...
+                <div className="inline-flex items-center gap-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2 text-xs text-[var(--text-muted)]">
+                  <span className="flex gap-1">
+                    {[0, 1, 2].map((dot) => (
+                      <motion.span
+                        key={dot}
+                        animate={{ opacity: [0.3, 1, 0.3], y: [0, -2, 0] }}
+                        transition={{ duration: 0.9, repeat: Infinity, delay: dot * 0.15 }}
+                        className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
+                      />
+                    ))}
+                  </span>
+                  <span>Thinking</span>
                 </div>
               )}
               <div ref={bottomRef} />

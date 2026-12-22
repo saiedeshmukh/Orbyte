@@ -17,21 +17,21 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import type { Competition, Task } from "@/types/database";
 
 const PIPELINE_COLORS: Record<string, string> = {
-  Interested: "#64748b",
-  Pending: "#a78bfa",
-  Registered: "#8b5cf6",
-  Active: "#c084fc",
-  Results: "#7c3aed",
+  Interested: "#6e8c88",
+  Pending: "#9670ff",
+  Registered: "#21d4c5",
+  Active: "#39ff9c",
+  Results: "#50ddf5",
   Shortlisted: "#38bdf8",
-  Finalist: "#e879f9",
-  Won: "#34d399",
+  Finalist: "#a78bfa",
+  Won: "#39ff9c",
 };
 
 const TASK_COLORS: Record<string, string> = {
-  "To Do": "#71717a",
-  "In Progress": "#a78bfa",
-  "In Review": "#c084fc",
-  Completed: "#34d399",
+  "To Do": "#6e8c88",
+  "In Progress": "#50ddf5",
+  "In Review": "#9670ff",
+  Completed: "#39ff9c",
   Blocked: "#fb7185",
 };
 
