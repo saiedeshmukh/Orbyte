@@ -2,25 +2,18 @@
 
 import * as React from "react";
 import {
-  Link2,
-  Mail,
   Sparkles,
   Loader2,
   Plus,
   Trash2,
-  ShieldCheck,
-  CheckCircle2,
   AlertTriangle,
-  ExternalLink,
   Bell,
 } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/shared/lib/utils";
-import type { DetectedUnstopEmail } from "@/backend/lib/gmail";
 
 const REMINDER_OPTIONS = [
   { day: 7, label: "7d before" },
@@ -43,7 +36,6 @@ export function UnstopImportDialog({
   onImported: () => void;
 }) {
   const { toast } = useToast();
-  const [tab, setTab] = React.useState<"url" | "gmail">("url");
 
   // URL Extraction & Manual Edit state
   const [urlInput, setUrlInput] = React.useState("");
@@ -60,26 +52,6 @@ export function UnstopImportDialog({
   const [sharedWithTeam, setSharedWithTeam] = React.useState(false);
   const [reminderDays, setReminderDays] = React.useState<number[]>([7, 3, 1, 0]);
   const [saving, setSaving] = React.useState(false);
-
-  // Gmail OAuth & Scan state
-  const [gmailConfigured, setGmailConfigured] = React.useState(false);
-  const [gmailConnected, setGmailConnected] = React.useState(false);
-  const [gmailEmail, setGmailEmail] = React.useState<string | null>(null);
-  const [scanning, setScanning] = React.useState(false);
-  const [detectedEmails, setDetectedEmails] = React.useState<DetectedUnstopEmail[]>([]);
-  const [scanError, setScanError] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    if (!open) return;
-    fetch("/api/gmail/status", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => {
-        setGmailConfigured(Boolean(d.configured));
-        setGmailConnected(Boolean(d.connected));
-        setGmailEmail(d.connection?.email ?? null);
-      })
-      .catch(() => {});
-  }, [open]);
 
   const handleExtractUrl = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -162,45 +134,6 @@ export function UnstopImportDialog({
     }
   };
 
-  const handleScanGmail = async () => {
-    setScanning(true);
-    setScanError(null);
-    try {
-      const res = await fetch("/api/gmail/scan", { cache: "no-store" });
-      const data = await res.json();
-      if (!res.ok) {
-        setScanError(data.error ?? "Failed to scan Gmail");
-        if (data.revoked) setGmailConnected(false);
-      } else {
-        setDetectedEmails(data.items ?? []);
-      }
-    } finally {
-      setScanning(false);
-    }
-  };
-
-  const handleDisconnectGmail = async () => {
-    await fetch("/api/gmail/disconnect", { method: "POST" });
-    setGmailConnected(false);
-    setGmailEmail(null);
-    setDetectedEmails([]);
-    toast({ title: "Gmail disconnected", variant: "info" });
-  };
-
-  const confirmDetectedEmail = (item: DetectedUnstopEmail) => {
-    setTitle(item.eventName);
-    setOrganizer("Unstop");
-    setDescription(item.snippet || "");
-    setUrlInput(item.unstopUrl || "");
-    setEventDate(item.detectedDate || "");
-    setExtractWarning(
-      item.detectedDate
-        ? "Confirm or adjust the detected date below before adding to your calendar."
-        : "No exact event date was found in the email text. Enter the date below to confirm."
-    );
-    setTab("url");
-  };
-
   const toggleReminderDay = (day: number) => {
     setReminderDays((prev) =>
       prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]
@@ -212,41 +145,11 @@ export function UnstopImportDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Import Unstop Event"
-      description="Extract public event details from an Unstop URL or detect registration confirmations via Gmail."
+      description="Extract public event details from an Unstop URL or enter event dates manually."
       maxWidth="max-w-2xl"
     >
       <div className="space-y-4">
-        <div className="flex gap-2 border-b border-[var(--border-subtle)] pb-2">
-          <button
-            type="button"
-            onClick={() => setTab("url")}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-              tab === "url"
-                ? "bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]"
-                : "text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-            )}
-          >
-            <Link2 className="h-3.5 w-3.5" />
-            Unstop Event URL
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("gmail")}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-              tab === "gmail"
-                ? "bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]"
-                : "text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-            )}
-          >
-            <Mail className="h-3.5 w-3.5" />
-            Detect via Gmail (Optional)
-          </button>
-        </div>
-
-        {tab === "url" ? (
-          <div className="space-y-4">
+        <div className="space-y-4">
             <form onSubmit={handleExtractUrl} className="flex gap-2">
               <Input
                 type="url"
@@ -434,111 +337,7 @@ export function UnstopImportDialog({
                 </Button>
               </div>
             </form>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {!gmailConnected ? (
-              <div className="space-y-4">
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 p-4 space-y-2 text-xs">
-                  <p className="font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
-                    <ShieldCheck className="h-4 w-4 text-[var(--accent)]" />
-                    Read-Only Gmail Permission Disclosure
-                  </p>
-                  <p className="text-[var(--text-secondary)] leading-relaxed">
-                    ORBYTE requests strictly read-only access (<code>gmail.readonly</code>) to detect Unstop registration confirmation emails. Detected events always require your confirmation before being added to your calendar.
-                  </p>
-                </div>
-
-                {!gmailConfigured ? (
-                  <p className="text-xs text-[var(--text-muted)]">
-                    Gmail OAuth is not configured on this server yet. You can still import any Unstop event via its URL in the first tab.
-                  </p>
-                ) : (
-                  <Button
-                    onClick={() => {
-                      window.location.href = "/api/gmail/connect";
-                    }}
-                  >
-                    <Mail className="h-4 w-4" />
-                    Connect Gmail (Read-Only)
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 px-3.5 py-2.5 text-xs">
-                  <span className="flex items-center gap-2 text-[var(--text-primary)]">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                    Connected as <strong>{gmailEmail || "Gmail"}</strong>
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Button size="sm" variant="secondary" onClick={handleScanGmail} disabled={scanning}>
-                      {scanning && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      Scan Unstop Emails
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={handleDisconnectGmail}>
-                      Disconnect
-                    </Button>
-                  </div>
-                </div>
-
-                {scanError && <p className="text-xs text-rose-400">{scanError}</p>}
-
-                {detectedEmails.length === 0 ? (
-                  <p className="text-xs text-[var(--text-muted)] py-6 text-center">
-                    Click &ldquo;Scan Unstop Emails&rdquo; to detect registration confirmations in your inbox.
-                  </p>
-                ) : (
-                  <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                    {detectedEmails.map((item) => (
-                      <div
-                        key={item.messageId}
-                        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs space-y-2"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="font-semibold text-[var(--text-primary)] truncate">
-                              {item.eventName}
-                            </p>
-                            <p className="text-[11px] text-[var(--text-muted)] truncate">
-                              {item.subject}
-                            </p>
-                          </div>
-                          <Badge variant="accent">{item.confirmationStatus}</Badge>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--border-subtle)]">
-                          <span className="text-[11px] text-[var(--text-muted)]">
-                            {item.detectedDate ? `Detected date: ${item.detectedDate}` : "Date not detected"}
-                          </span>
-                          <div className="flex items-center gap-2">
-                            {item.unstopUrl && (
-                              <a
-                                href={item.unstopUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-[11px] text-[var(--accent)] hover:underline inline-flex items-center gap-1"
-                              >
-                                Unstop <ExternalLink className="h-3 w-3" />
-                              </a>
-                            )}
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-7 text-[11px]"
-                              onClick={() => confirmDetectedEmail(item)}
-                            >
-                              Review & Confirm
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+        </div>
       </div>
     </Dialog>
   );

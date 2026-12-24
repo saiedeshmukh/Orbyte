@@ -356,3 +356,17 @@ export async function fetchPublicUnstopOpportunities(opts?: {
     error: items.length === 0 ? "Could not reach Unstop public catalog right now." : undefined,
   };
 }
+
+export function canonicalizeUnstopUrl(rawUrl: string): { url: string; eventId: number | null } {
+  try {
+    const u = new URL(rawUrl.replace(/[),.;]+$/, ""));
+    const clean = `${u.origin}${u.pathname}`.replace(/\/+$/, "");
+    const idMatch = clean.match(/-(\d{4,})$/);
+    return {
+      url: clean,
+      eventId: idMatch ? Number(idMatch[1]) : null,
+    };
+  } catch {
+    return { url: rawUrl, eventId: null };
+  }
+}

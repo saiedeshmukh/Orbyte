@@ -39,8 +39,15 @@ interface UnstopDetail {
   submission_deadline: string | null;
   official_url: string | null;
   status: "interested" | "registered" | "ongoing" | "completed" | "missed";
+  team_name?: string | null;
+  registration_date?: string | null;
+  registered_by_email?: string | null;
+  form_status?: string | null;
+  team_status?: string | null;
+  application_status?: string | null;
+  unstop_application_id?: string | null;
   notes: string | null;
-  source_mode: "extracted" | "manual";
+  source_mode: string;
 }
 
 export default function UnstopEventDetailPage() {
@@ -230,6 +237,30 @@ export default function UnstopEventDetailPage() {
                 </Badge>
               )}
             </div>
+
+            {(event.team_name || event.registration_date || event.registered_by_email || event.form_status || event.team_status || event.application_status) && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[var(--border-subtle)]">
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 p-3">
+                  <span className="text-[var(--text-muted)] block">Team & Email</span>
+                  <p className="mt-1 font-semibold text-[var(--text-primary)]">{event.team_name || "Solo / Not set"}</p>
+                  {event.registered_by_email && (
+                    <span className="text-[10px] text-[var(--text-muted)]">{event.registered_by_email}</span>
+                  )}
+                </div>
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 p-3">
+                  <span className="text-[var(--text-muted)] block">Form & Team Status</span>
+                  <p className="mt-1 font-semibold text-[var(--text-primary)]">
+                    {event.form_status || "Registered"}{event.team_status ? ` · ${event.team_status}` : ""}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 p-3">
+                  <span className="text-[var(--text-muted)] block">Registration Date</span>
+                  <p className="mt-1 font-semibold text-[var(--text-primary)]">
+                    {event.registration_date ? formatDate(event.registration_date) : "Recorded"}
+                  </p>
+                </div>
+              </div>
+            )}
 
             <div className="space-y-1">
               <p className="font-semibold text-[var(--text-primary)]">Description</p>

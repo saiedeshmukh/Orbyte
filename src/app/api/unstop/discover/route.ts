@@ -52,7 +52,7 @@ export async function GET(request: Request) {
       }
     }
 
-    const [opportunities, savedEvents, freshSync] = await Promise.all([
+    const [opportunities, savedEvents, globalSync, wsSync] = await Promise.all([
       db
         .collection("unstop_catalog")
         .find({}, { projection: { _id: 0 } })
@@ -64,12 +64,13 @@ export async function GET(request: Request) {
         .find({ workspace_id: workspaceId }, { projection: { _id: 0, id: 1, official_url: 1, status: 1, unstop_id: 1 } })
         .toArray(),
       db.collection("unstop_sync_state").findOne({ id: "global_catalog" }, { projection: { _id: 0 } }),
+      db.collection("unstop_sync_state").findOne({ id: `ws_${workspaceId}_${user.id}` }, { projection: { _id: 0 } }),
     ]);
 
     return noStoreJson({
       opportunities,
       savedEvents,
-      lastSyncAt: freshSync?.last_sync_at ?? null,
+      lastSyncAt: wsSync?.last_sync_at ?? globalSync?.last_sync_at ?? null,
       syncError,
     });
   } catch (err) {

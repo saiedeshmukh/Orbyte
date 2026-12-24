@@ -11,14 +11,12 @@ import {
   Loader2,
   CalendarPlus,
   ArrowRight,
-  Mail,
   CheckCircle2,
   Plus,
-  Info,
   Sparkles,
 } from "lucide-react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
@@ -26,13 +24,14 @@ import { Input, Label, Select } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MotionPage, SkeletonBlock } from "@/components/ui/motion";
 import { useToast } from "@/components/ui/toast";
+import { UnstopSyncDialog } from "@/components/unstop/unstop-sync-dialog";
 import { cn, daysUntil, formatDate, formatDateTime, formatRelativeDeadline } from "@/shared/lib/utils";
 import type { PublicUnstopOpportunity } from "@/backend/lib/unstop";
-import type { DetectedUnstopEmail } from "@/backend/lib/gmail";
 
 interface UnstopEventRow {
   id: string;
   unstop_id?: number | null;
+  unstop_application_id?: string | null;
   title: string;
   organizer: string;
   category: string;
@@ -41,6 +40,12 @@ interface UnstopEventRow {
   event_date: string | null;
   submission_deadline: string | null;
   official_url: string | null;
+  team_name?: string | null;
+  registration_date?: string | null;
+  registered_by_email?: string | null;
+  form_status?: string | null;
+  team_status?: string | null;
+  application_status?: string | null;
   status: "interested" | "registered" | "ongoing" | "completed" | "missed";
   shared_with_team?: boolean;
   source_mode: string;
@@ -65,19 +70,16 @@ export default function UnstopIntegrationPage() {
   const [opportunities, setOpportunities] = React.useState<PublicUnstopOpportunity[]>([]);
   const [trackedEvents, setTrackedEvents] = React.useState<UnstopEventRow[]>([]);
 
-  // Gmail detection state
-  const [gmailConfigured, setGmailConfigured] = React.useState(false);
-  const [gmailConnected, setGmailConnected] = React.useState(false);
-  const [gmailEmail, setGmailEmail] = React.useState<string | null>(null);
-  const [pendingConfirmations, setPendingConfirmations] = React.useState<DetectedUnstopEmail[]>([]);
-
   // Discovery filters
   const [search, setSearch] = React.useState("");
   const [timeFilter, setTimeFilter] = React.useState<"all" | "upcoming" | "closing_soon">("all");
   const [modeFilter, setModeFilter] = React.useState("all");
   const [catFilter, setCatFilter] = React.useState("all");
 
-  // Optional Manual Fallback
+  // Optional Manual Fallback & Sync Setup
+  const [syncSetupOpen, setSyncSetupOpen] = React.useState(false);
+  const [regSearch, setRegSearch] = React.useState("");
+  const [regCatFilter, setRegCatFilter] = React.useState("all");
   const [fallbackOpen, setFallbackOpen] = React.useState(false);
   const [mTitle, setMTitle] = React.useState("");
   const [mOrg, setMOrg] = React.useState("Unstop");
@@ -88,24 +90,19 @@ export default function UnstopIntegrationPage() {
   const loadAll = React.useCallback(
     async (refresh = false) => {
       if (!activeWorkspace?.id) return;
-      if (!refresh) setLoading(true);
       try {
-        const [discRes, evRes, gmRes] = await Promise.all([
+        const [discRes, evRes] = await Promise.all([
           fetch(`/api/unstop/discover?workspaceId=${activeWorkspace.id}${refresh ? "&refresh=1" : ""}`, {
             cache: "no-store",
           }).then((r) => r.json()),
           fetch(`/api/unstop/events?workspaceId=${activeWorkspace.id}`, { cache: "no-store" }).then((r) =>
             r.json()
           ),
-          fetch("/api/gmail/status", { cache: "no-store" }).then((r) => r.json()),
         ]);
 
         setOpportunities(discRes.opportunities ?? []);
         setLastSyncAt(discRes.lastSyncAt ?? null);
         setTrackedEvents(evRes.events ?? []);
-        setGmailConfigured(Boolean(gmRes.configured));
-        setGmailConnected(Boolean(gmRes.connected));
-        setGmailEmail(gmRes.connection?.email ?? null);
       } finally {
         setLoading(false);
       }
@@ -127,10 +124,9 @@ export default function UnstopIntegrationPage() {
         toast({ title: "Sync failed", description: data.error, variant: "error" });
         return;
       }
-      setPendingConfirmations(data.pendingConfirmations ?? []);
       toast({
         title: "Unstop synchronized",
-        description: `${data.catalogCount} opportunities • ${data.autoRegisteredCount} registrations detected.`,
+        description: `${data.catalogCount} opportunities • ${data.updatedEvents} updated.`,
         variant: "success",
       });
       await loadAll(false);
@@ -143,7 +139,7 @@ export default function UnstopIntegrationPage() {
     loadAll(false);
   }, [loadAll]);
 
-  const handleSaveAsInterested = async (opp: PublicUnstopOpportunity) => {
+  const handleSaveAsInterested = async (opp: PublicUnstopOpportunity, status: "interested" | "registered" = "interested") => {
     if (!activeWorkspace?.id) return;
     const evRes = await fetch("/api/unstop/events", {
       method: "POST",
@@ -164,13 +160,34 @@ export default function UnstopIntegrationPage() {
         registration_deadline: opp.registration_deadline,
         event_date: opp.event_date,
         official_url: opp.official_url,
-        status: "interested",
+        status,
+        registration_date: status === "registered" ? new Date().toISOString().slice(0, 10) : null,
         shared_with_team: false,
         source_mode: "catalog",
       }),
     });
     if (evRes.status === 409) {
-      toast({ title: "Already saved", description: opp.title, variant: "info" });
+      if (status === "registered") {
+        const existing = trackedEvents.find(
+          (e) => e.official_url === opp.official_url || e.unstop_id === opp.unstop_id
+        );
+        if (existing && existing.status === "interested") {
+          const patchRes = await fetch(`/api/unstop/events/${existing.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              status: "registered",
+              registration_date: new Date().toISOString().slice(0, 10),
+            }),
+          });
+          if (patchRes.ok) {
+            toast({ title: "Marked as Registered", description: opp.title, variant: "success" });
+            loadAll(false);
+            return;
+          }
+        }
+      }
+      toast({ title: "Already tracked", description: opp.title, variant: "info" });
       return;
     }
     if (!evRes.ok) {
@@ -178,43 +195,11 @@ export default function UnstopIntegrationPage() {
       toast({ title: "Could not save event", description: d.error, variant: "error" });
       return;
     }
-    toast({ title: "Saved as Interested", description: opp.title, variant: "success" });
-    loadAll(false);
-  };
-
-  const handleConfirmPendingEmail = async (item: DetectedUnstopEmail) => {
-    if (!activeWorkspace?.id) return;
-    const today = new Date().toISOString().slice(0, 10);
-    await fetch("/api/unstop/events", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        workspaceId: activeWorkspace.id,
-        title: item.eventName,
-        organizer: "Unstop",
-        official_url: item.unstopUrl,
-        event_date: item.detectedDate || today,
-        status: "registered",
-        shared_with_team: false,
-        notes: `Confirmed from Gmail: "${item.subject}"`,
-        source_mode: "gmail_auto",
-      }),
+    toast({
+      title: status === "registered" ? "Added to Registered Events" : "Saved as Interested",
+      description: opp.title,
+      variant: "success",
     });
-    await fetch("/api/unstop/import", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        workspaceId: activeWorkspace.id,
-        title: item.eventName,
-        organizer: "Unstop",
-        source_url: item.unstopUrl,
-        event_date: item.detectedDate || today,
-        shared_with_team: false,
-        create_competition: false,
-      }),
-    });
-    setPendingConfirmations((prev) => prev.filter((p) => p.messageId !== item.messageId));
-    toast({ title: "Registration confirmed", description: item.eventName, variant: "success" });
     loadAll(false);
   };
 
@@ -304,85 +289,84 @@ export default function UnstopIntegrationPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {!gmailConnected && gmailConfigured && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                window.location.href = "/api/gmail/connect?next=/integrations/unstop";
-              }}
-            >
-              <Mail className="h-3.5 w-3.5 text-violet-400" />
-              Connect Gmail Detection
-            </Button>
-          )}
+          <Button variant="outline" size="sm" onClick={() => setSyncSetupOpen(true)}>
+            <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
+            Sync My Applications
+          </Button>
           <Button variant="outline" size="sm" onClick={() => setFallbackOpen(true)}>
             <Plus className="h-3.5 w-3.5" />
             Add Manually
           </Button>
           <Button size="sm" onClick={runFullSync} disabled={syncing}>
             <RefreshCw className={cn("h-3.5 w-3.5", syncing && "animate-spin")} />
-            {syncing ? "Syncing..." : "Sync Now"}
+            {syncing ? "Syncing..." : "Sync Catalog"}
           </Button>
         </div>
       </div>
 
-      {/* Gmail Detection Info / Ambiguous Confirmations */}
-      {gmailConnected ? (
-        <div className="flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs">
-          <span className="flex items-center gap-2 text-emerald-300">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            Gmail registration detection active ({gmailEmail || "Read-only"})
-          </span>
-        </div>
-      ) : !gmailConfigured ? (
-        <div className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs text-[var(--text-muted)]">
-          <Info className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
-          <span>
-            Automatic Gmail registration detection requires Google OAuth credentials. You can still mark events as Registered or discover opportunities below.
-          </span>
-        </div>
-      ) : null}
-
-      {pendingConfirmations.length > 0 && (
-        <Card className="border-amber-500/40 bg-amber-500/5">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-amber-300">
-              Confirm Detected Registrations ({pendingConfirmations.length})
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {pendingConfirmations.map((item) => (
-              <div
-                key={item.messageId}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
-              >
-                <div className="min-w-0">
-                  <p className="font-medium text-[var(--text-primary)] truncate">{item.eventName}</p>
-                  <p className="text-[11px] text-[var(--text-muted)] truncate">{item.subject}</p>
-                </div>
-                <Button size="sm" onClick={() => handleConfirmPendingEmail(item)}>
-                  Confirm Registration
-                </Button>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
-
       {/* A. REGISTERED EVENTS — TOP SECTION */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-[var(--text-primary)] flex items-center gap-2">
               Registered Events
               <Badge variant="accent">{registeredEvents.length}</Badge>
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
-              Hackathons and competitions you have registered for
+              Synced from Unstop My Applications or tracked registrations
             </p>
           </div>
+          {registeredEvents.length > 0 && (
+            <div className="flex items-center gap-2">
+              <Input
+                placeholder="Filter registered..."
+                value={regSearch}
+                onChange={(e) => setRegSearch(e.target.value)}
+                className="h-8 w-44 text-xs"
+              />
+              <Select
+                value={regCatFilter}
+                onChange={(e) => setRegCatFilter(e.target.value)}
+                className="h-8 w-36 text-xs"
+              >
+                <option value="all">All Categories</option>
+                {Array.from(new Set(registeredEvents.map((e) => e.category))).map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
         </div>
+
+        {/* Compact Registered Metrics */}
+        {!loading && registeredEvents.length > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2">
+              <div className="text-[10px] font-mono uppercase text-[var(--text-muted)]">Total Registered</div>
+              <div className="font-mono text-base font-semibold text-[var(--text-primary)]">{registeredEvents.length}</div>
+            </div>
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2">
+              <div className="text-[10px] font-mono uppercase text-[var(--text-muted)]">Completed</div>
+              <div className="font-mono text-base font-semibold text-emerald-400">
+                {registeredEvents.filter((e) => e.status === "completed" || /complete|submitted/i.test(e.form_status || "")).length}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2">
+              <div className="text-[10px] font-mono uppercase text-[var(--text-muted)]">Pending Steps</div>
+              <div className="font-mono text-base font-semibold text-amber-400">
+                {registeredEvents.filter((e) => /incomplete|pending/i.test(`${e.form_status || ""} ${e.team_status || ""}`)).length}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2">
+              <div className="text-[10px] font-mono uppercase text-[var(--text-muted)]">Categories</div>
+              <div className="font-mono text-base font-semibold text-[var(--accent-cyan)]">
+                {new Set(registeredEvents.map((e) => e.category)).size}
+              </div>
+            </div>
+          </div>
+        )}
 
         {loading ? (
           <SkeletonBlock className="h-32 rounded-xl" />
@@ -390,7 +374,13 @@ export default function UnstopIntegrationPage() {
           <EmptyState
             icon={Trophy}
             title="No registered Unstop events yet"
-            description="Connect Gmail to auto-detect registrations, or register for an opportunity below and mark it Registered."
+            description="Click Sync My Applications to import your real Unstop registrations via the Chrome Extension or CSV/JSON."
+            action={
+              <Button size="sm" onClick={() => setSyncSetupOpen(true)}>
+                <Sparkles className="h-3.5 w-3.5" />
+                Sync My Applications
+              </Button>
+            }
           />
         ) : (
           <Card className="overflow-hidden border-indigo-500/35">
@@ -407,7 +397,16 @@ export default function UnstopIntegrationPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)]">
-                  {registeredEvents.map((ev) => {
+                  {registeredEvents
+                    .filter((ev) => {
+                      if (regCatFilter !== "all" && ev.category !== regCatFilter) return false;
+                      const q = regSearch.trim().toLowerCase();
+                      if (q && !`${ev.title} ${ev.organizer} ${ev.team_name || ""}`.toLowerCase().includes(q)) {
+                        return false;
+                      }
+                      return true;
+                    })
+                    .map((ev) => {
                     const nextDl = ev.submission_deadline || ev.registration_deadline;
                     return (
                       <tr key={ev.id} className="hover:bg-[var(--bg-elevated)]/50 transition-colors">
@@ -415,6 +414,18 @@ export default function UnstopIntegrationPage() {
                           <Link href={`/integrations/unstop/${ev.id}`} className="hover:text-indigo-400">
                             {ev.title}
                           </Link>
+                          {(ev.team_name || ev.registration_date || ev.form_status || ev.team_status) && (
+                            <div className="mt-0.5 text-[10px] font-normal text-[var(--text-muted)]">
+                              {[
+                                ev.team_name ? `Team: ${ev.team_name}` : null,
+                                ev.form_status ? `Form: ${ev.form_status}` : null,
+                                ev.team_status ? `Team Status: ${ev.team_status}` : null,
+                                ev.registration_date ? `Reg: ${formatDate(ev.registration_date)}` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-[var(--text-secondary)]">{ev.organizer}</td>
                         <td className="px-4 py-3">
@@ -556,19 +567,30 @@ export default function UnstopIntegrationPage() {
                         {opp.registration_deadline ? formatDate(opp.registration_deadline) : "TBA"}
                       </strong>
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {!isSaved ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 px-2.5 text-[11px]"
-                          onClick={() => handleSaveAsInterested(opp)}
-                        >
-                          <CalendarPlus className="h-3 w-3" />
-                          Save
-                        </Button>
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2.5 text-[11px]"
+                            onClick={() => handleSaveAsInterested(opp, "interested")}
+                          >
+                            <CalendarPlus className="h-3 w-3" />
+                            Save
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="h-7 px-2.5 text-[11px]"
+                            onClick={() => handleSaveAsInterested(opp, "registered")}
+                          >
+                            <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+                            Mark Registered
+                          </Button>
+                        </>
                       ) : (
-                        <Badge variant="outline">Saved</Badge>
+                        <Badge variant="outline">Tracked</Badge>
                       )}
                       <a href={opp.official_url} target="_blank" rel="noreferrer">
                         <Button size="sm" className="h-7 px-2.5 text-[11px]">
@@ -583,6 +605,15 @@ export default function UnstopIntegrationPage() {
           </div>
         )}
       </section>
+
+      {activeWorkspace?.id && (
+        <UnstopSyncDialog
+          open={syncSetupOpen}
+          onOpenChange={setSyncSetupOpen}
+          workspaceId={activeWorkspace.id}
+          onSynced={() => loadAll(false)}
+        />
+      )}
 
       {/* Optional Manual Fallback Modal */}
       <Dialog

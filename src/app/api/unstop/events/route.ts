@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { getSessionUser, noStoreJson, requireWorkspaceMembership } from "@/backend/lib/auth";
 import { getDb } from "@/backend/lib/mongodb";
-import { isValidUnstopUrl } from "@/backend/lib/unstop";
+import { canonicalizeUnstopUrl, isValidUnstopUrl } from "@/backend/lib/unstop";
 import { logActivity } from "@/backend/lib/activity";
 
 export async function GET(request: Request) {
@@ -58,10 +58,18 @@ export async function POST(request: Request) {
     if (!membership) return noStoreJson({ error: "Forbidden" }, { status: 403 });
 
     const db = await getDb();
-    if (officialUrl) {
+    const canon = officialUrl ? canonicalizeUnstopUrl(officialUrl) : { url: null, eventId: null };
+    const resolvedUnstopId = body.unstop_id ? Number(body.unstop_id) : canon.eventId;
+
+    const dupChecks: Record<string, unknown>[] = [];
+    if (canon.url) dupChecks.push({ official_url: canon.url });
+    if (resolvedUnstopId) dupChecks.push({ unstop_id: resolvedUnstopId });
+    if (body.gmail_message_id) dupChecks.push({ gmail_message_id: String(body.gmail_message_id) });
+
+    if (dupChecks.length > 0) {
       const dup = await db
         .collection("unstop_events")
-        .findOne({ workspace_id: workspaceId, official_url: officialUrl });
+        .findOne({ workspace_id: workspaceId, $or: dupChecks });
       if (dup) {
         return noStoreJson({ error: "This Unstop event is already saved." }, { status: 409 });
       }
@@ -71,7 +79,8 @@ export async function POST(request: Request) {
     const doc = {
       id: crypto.randomUUID(),
       workspace_id: workspaceId,
-      unstop_id: body.unstop_id ? Number(body.unstop_id) : null,
+      unstop_id: resolvedUnstopId,
+      gmail_message_id: body.gmail_message_id ? String(body.gmail_message_id) : null,
       title,
       organizer: String(body.organizer || "Unstop").trim(),
       logo_url: body.logo_url ? String(body.logo_url).trim() : null,
@@ -81,11 +90,13 @@ export async function POST(request: Request) {
       location: body.location ? String(body.location).trim() : null,
       prize_pool: body.prize_pool ? String(body.prize_pool).trim() : null,
       team_size: body.team_size ? String(body.team_size).trim() : null,
+      team_name: body.team_name ? String(body.team_name).trim() : null,
+      registration_date: body.registration_date ? String(body.registration_date) : null,
       description: body.description ? String(body.description).trim() : null,
       registration_deadline: body.registration_deadline ? String(body.registration_deadline) : null,
       event_date: body.event_date ? String(body.event_date) : null,
       submission_deadline: body.submission_deadline ? String(body.submission_deadline) : null,
-      official_url: officialUrl,
+      official_url: canon.url,
       status: ["interested", "registered", "ongoing", "completed", "missed"].includes(body.status)
         ? body.status
         : "interested",

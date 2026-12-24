@@ -95,25 +95,6 @@ export default function CalendarPage() {
     fetchEvents();
   }, [fetchEvents]);
 
-  React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("gmail") === "connected") {
-      toast({ title: "Gmail connected", description: "You can now scan for Unstop registrations.", variant: "success" });
-      setUnstopOpen(true);
-      params.delete("gmail");
-      window.history.replaceState({}, "", window.location.pathname);
-    } else if (params.get("gmail_error")) {
-      toast({
-        title: "Gmail authorization failed",
-        description: params.get("gmail_error") || "Please retry.",
-        variant: "error",
-      });
-      params.delete("gmail_error");
-      window.history.replaceState({}, "", window.location.pathname);
-    }
-  }, [toast]);
-
   const openEventDetail = (ev: CalendarEvent) => {
     setSelectedEvent(ev);
     setEditTitle(ev.title);

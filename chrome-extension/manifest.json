@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "ORBYTE — Unstop My Applications Sync",
+  "version": "1.0.0",
+  "description": "Safely reads your visible Unstop My Applications DOM when you click Sync and sends structured registrations to ORBYTE.",
+  "permissions": ["activeTab", "storage", "scripting"],
+  "host_permissions": [
+    "https://unstop.com/*",
+    "https://www.unstop.com/*",
+    "http://localhost:3000/*",
+    "https://*.vercel.app/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Sync Unstop Applications to ORBYTE"
+  }
+}
