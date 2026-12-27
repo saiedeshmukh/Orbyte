@@ -2,53 +2,158 @@
 
 import * as React from "react";
 import Link from "next/link";
-import {
-  Trophy,
-  CalendarClock,
-  CheckSquare,
-  ArrowUpRight,
-  Layers,
-  Users,
-  Plus,
-  TriangleAlert,
-  RefreshCw,
-} from "lucide-react";
+import { ArrowRight, Plus, RefreshCw } from "lucide-react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
-import { COMPETITION_STATUS_CONFIG, TASK_PRIORITY_CONFIG } from "@/shared/lib/constants";
-import { daysUntil, formatDate, formatRelativeDeadline, getInitials } from "@/shared/lib/utils";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { daysUntil, formatDate } from "@/shared/lib/utils";
+import { computeDeadlineRadar } from "@/shared/lib/deadline-radar";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { AnimatedNumber, MotionGrid, MotionItem, MotionPage, SkeletonDashboard } from "@/components/ui/motion";
-import { OverviewAnalytics } from "@/components/dashboard/overview-analytics";
-import { DeadlineRadar } from "@/components/dashboard/deadline-radar";
+import { SkeletonDashboard } from "@/components/ui/motion";
 import type { Competition, Round, Task } from "@/types/database";
 
-function getGreeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
+/**
+ * Minimal overview. It answers four questions, in order:
+ *  1. What should I do first, for which hackathon, and by when?
+ *  2. How many active applications do I have (and which ones)?
+ *  3. What are the important dates coming up?
+ *  4. How many hackathons are active vs completed, and is GitHub connected?
+ *
+ * Active applications come from `unstop_events` (status registered/ongoing).
+ * They are listed regardless of whether a deadline was synced or has passed —
+ * previously they only appeared as deadline rows, so an application with no
+ * synced date (or a past one) was invisible on the dashboard.
+ */
+
+interface UnstopApplication {
+  id: string;
+  title: string;
+  organizer: string;
+  status: string;
+  category?: string | null;
+  team_name?: string | null;
+  form_status?: string | null;
+  team_status?: string | null;
+  application_status?: string | null;
+  registration_date?: string | null;
+  registration_deadline?: string | null;
+  event_date?: string | null;
+  submission_deadline?: string | null;
+  official_url?: string | null;
+  last_synced_at?: string | null;
+  source_mode?: string | null;
 }
 
+interface GitHubStatus {
+  configured: boolean;
+  workspaceEnabled: boolean;
+  connected: boolean;
+  connection: {
+    github_login: string;
+    github_profile_url?: string;
+    status: string;
+    connected_at?: string;
+    last_sync_at?: string | null;
+    last_sync_error?: string | null;
+  } | null;
+}
+
+interface LinkedRepo {
+  id: string;
+  competition_id: string;
+  repo_full_name: string;
+  html_url: string;
+  language: string | null;
+  stargazers_count: number;
+  commits?: { sha?: string; message?: string; date?: string; author?: string }[];
+  issues?: unknown[];
+}
+
+const ACTIVE_COMPETITION = ["registered", "active", "shortlisted", "finalist"];
+const DONE_COMPETITION = ["completed", "winner", "runner_up", "rejected"];
+const PRIORITY_WEIGHT: Record<Task["priority"], number> = {
+  critical: 4,
+  high: 3,
+  medium: 2,
+  low: 1,
+};
+
+function whenLabel(date: string | null | undefined): string {
+  if (!date) return "No date synced yet";
+  const d = daysUntil(date);
+  if (d === null) return formatDate(date);
+  if (d < 0) return `${formatDate(date)} · ${Math.abs(d)}d ago`;
+  if (d === 0) return `${formatDate(date)} · today`;
+  if (d === 1) return `${formatDate(date)} · tomorrow`;
+  return `${formatDate(date)} · in ${d} days`;
+}
+
+function statusLabel(s: string): string {
+  return s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function Section({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold text-[var(--text-primary)]">{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Row({
+  href,
+  title,
+  detail,
+  right,
+}: {
+  href: string;
+  title: string;
+  detail?: string;
+  right?: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-[var(--bg-elevated)]"
+    >
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-medium text-[var(--text-primary)]">
+          {title}
+        </span>
+        {detail && (
+          <span className="mt-0.5 block truncate text-xs text-[var(--text-muted)]">{detail}</span>
+        )}
+      </span>
+      {right && (
+        <span className="shrink-0 text-right text-xs text-[var(--text-secondary)]">{right}</span>
+      )}
+    </Link>
+  );
+}
+
+const cardClass =
+  "divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]";
+
 export default function OverviewPage() {
-  const { profile, activeWorkspace, members } = useWorkspace();
+  const { profile, activeWorkspace } = useWorkspace();
   const [competitions, setCompetitions] = React.useState<Competition[]>([]);
   const [rounds, setRounds] = React.useState<Round[]>([]);
   const [tasks, setTasks] = React.useState<Task[]>([]);
-  const [unstopRegistered, setUnstopRegistered] = React.useState<
-    {
-      id: string;
-      title: string;
-      organizer: string;
-      registration_deadline: string | null;
-      event_date: string | null;
-      status: string;
-    }[]
-  >([]);
+  const [applications, setApplications] = React.useState<UnstopApplication[]>([]);
+  const [github, setGithub] = React.useState<GitHubStatus | null>(null);
+  const [linkedRepos, setLinkedRepos] = React.useState<LinkedRepo[]>([]);
   const [loadedKey, setLoadedKey] = React.useState<string | null>(null);
-  const [fetchError, setFetchError] = React.useState<string | null>(null);
+  const [partialError, setPartialError] = React.useState<string | null>(null);
   const [retryNonce, setRetryNonce] = React.useState(0);
   const fetchKey = activeWorkspace?.id ? `${activeWorkspace.id}:${retryNonce}` : null;
   const loading = fetchKey !== null && loadedKey !== fetchKey;
@@ -64,486 +169,539 @@ export default function OverviewPage() {
       return res.json();
     };
     (async () => {
-      try {
-        const [cRes, rRes, tRes, uRes] = await Promise.all([
-          getJson(`/api/competitions?workspaceId=${workspaceId}`),
-          getJson(`/api/rounds?workspaceId=${workspaceId}`),
-          getJson(`/api/tasks?workspaceId=${workspaceId}`),
-          getJson(`/api/unstop/events?workspaceId=${workspaceId}`),
-        ]);
-        if (cancelled) return;
-        setCompetitions(cRes.competitions ?? []);
-        setRounds(rRes.rounds ?? []);
-        setTasks(tRes.tasks ?? []);
-        const uAll: typeof unstopRegistered = uRes.events ?? [];
-        setUnstopRegistered(uAll.filter((e) => ["registered", "ongoing"].includes(e.status)));
-        setFetchError(null);
-      } catch {
-        if (!cancelled) {
-          setFetchError(
-            "We could not load your latest competitions and tasks. Check your connection and try again."
-          );
-        }
-      } finally {
-        if (!cancelled) setLoadedKey(key);
-      }
+      // allSettled: one failing source must not blank the whole dashboard.
+      const [c, r, t, u, g, l] = await Promise.allSettled([
+        getJson(`/api/competitions?workspaceId=${workspaceId}`),
+        getJson(`/api/rounds?workspaceId=${workspaceId}`),
+        getJson(`/api/tasks?workspaceId=${workspaceId}`),
+        getJson(`/api/unstop/events?workspaceId=${workspaceId}`),
+        getJson(`/api/github/status?workspaceId=${workspaceId}`),
+        getJson(`/api/github/linked?workspaceId=${workspaceId}`),
+      ]);
+      if (cancelled) return;
+      if (c.status === "fulfilled") setCompetitions(c.value.competitions ?? []);
+      if (r.status === "fulfilled") setRounds(r.value.rounds ?? []);
+      if (t.status === "fulfilled") setTasks(t.value.tasks ?? []);
+      if (u.status === "fulfilled") setApplications(u.value.events ?? []);
+      if (g.status === "fulfilled") setGithub(g.value);
+      if (l.status === "fulfilled") setLinkedRepos(l.value.linked ?? []);
+      const failed = [c, r, t, u, g, l].filter((x) => x.status === "rejected").length;
+      setPartialError(
+        failed > 0
+          ? "Some data could not be loaded. What is shown below may be incomplete."
+          : null
+      );
+      setLoadedKey(key);
     })();
     return () => {
       cancelled = true;
     };
   }, [activeWorkspace?.id, retryNonce]);
 
-  const activeProjects = React.useMemo(
-    () => competitions.filter((c) => ["registered", "active", "shortlisted", "finalist"].includes(c.status)),
+  const activeApplications = React.useMemo(
+    () =>
+      applications
+        .filter((a) => ["registered", "ongoing"].includes(a.status))
+        .sort((a, b) => {
+          const da = a.submission_deadline || a.event_date || a.registration_deadline;
+          const db = b.submission_deadline || b.event_date || b.registration_deadline;
+          if (!da && !db) return a.title.localeCompare(b.title);
+          if (!da) return 1;
+          if (!db) return -1;
+          return new Date(da).getTime() - new Date(db).getTime();
+        }),
+    [applications]
+  );
+  const completedApplications = React.useMemo(
+    () => applications.filter((a) => ["completed", "missed"].includes(a.status)),
+    [applications]
+  );
+  const activeHackathons = React.useMemo(
+    () => competitions.filter((c) => ACTIVE_COMPETITION.includes(c.status)),
+    [competitions]
+  );
+  const completedHackathons = React.useMemo(
+    () => competitions.filter((c) => DONE_COMPETITION.includes(c.status)),
+    [competitions]
+  );
+  const pendingRegistration = React.useMemo(
+    () => competitions.filter((c) => c.status === "registration_pending"),
     [competitions]
   );
 
-  const pendingTasks = React.useMemo(() => tasks.filter((t) => t.status !== "completed"), [tasks]);
+  const competitionName = React.useCallback(
+    (id: string | null) => competitions.find((c) => c.id === id)?.name ?? null,
+    [competitions]
+  );
 
-  const upcomingDeadlines = React.useMemo(() => {
-    const items: { id: string; title: string; subtitle: string; date: string; href: string }[] = [];
-    for (const u of unstopRegistered) {
-      const dt = u.event_date || u.registration_deadline;
-      if (dt) {
-        const d = daysUntil(dt);
-        if (d !== null && d >= -1) {
-          items.push({
-            id: `u-${u.id}`,
-            title: u.title,
-            subtitle: `${u.organizer} • Registered`,
-            date: dt,
-            href: `/integrations/unstop/${u.id}`,
-          });
-        }
-      }
+  const radar = React.useMemo(
+    () => computeDeadlineRadar(competitions, rounds, tasks),
+    [competitions, rounds, tasks]
+  );
+
+  // Do-first: open tasks, overdue first, then blocked, then nearest due date,
+  // then priority. Every row names its hackathon and date.
+  const doFirst = React.useMemo(() => {
+    const pending = tasks.filter((t) => t.status !== "completed");
+    const score = (t: Task) => {
+      const d = t.due_date ? daysUntil(t.due_date) : null;
+      return [
+        d !== null && d < 0 ? 0 : t.status === "blocked" ? 1 : 2,
+        d ?? 9999,
+        -PRIORITY_WEIGHT[t.priority],
+      ] as const;
+    };
+    return [...pending]
+      .sort((a, b) => {
+        const sa = score(a);
+        const sb = score(b);
+        return sa[0] - sb[0] || sa[1] - sb[1] || sa[2] - sb[2];
+      })
+      .slice(0, 5)
+      .map((t) => {
+        const d = t.due_date ? daysUntil(t.due_date) : null;
+        const reason =
+          d !== null && d < 0
+            ? `${Math.abs(d)} day${Math.abs(d) === 1 ? "" : "s"} overdue · ${t.priority} priority`
+            : t.status === "blocked"
+              ? `Blocked · ${t.priority} priority — unblock this first`
+              : d === 0
+                ? `Due today · ${t.priority} priority`
+                : d === 1
+                  ? `Due tomorrow · ${t.priority} priority`
+                  : `${t.priority} priority${t.assigned_to ? "" : " · unassigned"}`;
+        return { task: t, reason };
+      });
+  }, [tasks]);
+
+  const importantDates = React.useMemo(() => {
+    const items: { id: string; title: string; label: string; date: string; href: string }[] = [];
+    const push = (
+      id: string,
+      title: string,
+      label: string,
+      date: string | null | undefined,
+      href: string
+    ) => {
+      if (!date) return;
+      const d = daysUntil(date);
+      if (d === null || d < -7) return;
+      // Past registration/result dates are noise; overdue submissions and
+      // round deadlines still matter, so only those stay visible.
+      if (d < 0 && !["Submission", "Round deadline", "Event"].includes(label)) return;
+      items.push({ id, title, label, date, href });
+    };
+    for (const a of activeApplications) {
+      push(
+        `app-${a.id}`,
+        a.title,
+        a.submission_deadline ? "Submission" : a.event_date ? "Event" : "Registration closes",
+        a.submission_deadline || a.event_date || a.registration_deadline,
+        `/integrations/unstop/${a.id}`
+      );
     }
     for (const c of competitions) {
-      const dt = c.submission_deadline || c.registration_date;
-      if (dt && !["completed", "rejected"].includes(c.status)) {
-        const d = daysUntil(dt);
-        if (d !== null && d >= -1) {
-          items.push({
-            id: `c-${c.id}`,
-            title: c.name,
-            subtitle: c.submission_deadline ? "Submission deadline" : "Registration deadline",
-            date: dt,
-            href: `/competitions/${c.id}`,
-          });
-        }
-      }
+      if (DONE_COMPETITION.includes(c.status)) continue;
+      push(`reg-${c.id}`, c.name, "Registration", c.registration_date, `/competitions/${c.id}`);
+      push(`sub-${c.id}`, c.name, "Submission", c.submission_deadline, `/competitions/${c.id}`);
+      push(
+        `res-${c.id}`,
+        c.name,
+        "Results",
+        c.result_announcement_date,
+        `/competitions/${c.id}`
+      );
     }
     for (const r of rounds) {
-      if (["upcoming", "in_progress"].includes(r.status) && r.deadline) {
-        const d = daysUntil(r.deadline);
-        if (d !== null && d >= -1) {
-          items.push({
-            id: `r-${r.id}`,
-            title: `R${r.round_number}: ${r.name}`,
-            subtitle: "Round deadline",
-            date: r.deadline,
-            href: `/competitions/${r.competition_id}`,
-          });
-        }
-      }
+      if (!["upcoming", "in_progress"].includes(r.status)) continue;
+      push(
+        `round-${r.id}`,
+        `${competitionName(r.competition_id) ?? "Hackathon"} — Round ${r.round_number}: ${r.name}`,
+        "Round deadline",
+        r.deadline,
+        `/competitions/${r.competition_id}`
+      );
     }
-    return items.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()).slice(0, 6);
-  }, [competitions, rounds, unstopRegistered]);
+    const seen = new Set<string>();
+    return items
+      .filter((i) => {
+        const k = `${i.title}|${i.label}|${i.date.slice(0, 10)}`;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      })
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+      .slice(0, 8);
+  }, [activeApplications, competitions, rounds, competitionName]);
 
-  const memberMap = React.useMemo(() => new Map(members.map((m) => [m.user_id, m.profile])), [members]);
+  const lastApplicationSync = React.useMemo(() => {
+    const dates = applications
+      .map((a) => a.last_synced_at)
+      .filter((d): d is string => Boolean(d))
+      .sort();
+    return dates.length ? dates[dates.length - 1] : null;
+  }, [applications]);
 
-  const memberProgress = React.useMemo(() => {
-    return members.slice(0, 5).map((m) => {
-      const mTasks = tasks.filter((t) => t.assigned_to === m.user_id);
-      const done = mTasks.filter((t) => t.status === "completed").length;
-      const pct = mTasks.length > 0 ? Math.round((done / mTasks.length) * 100) : 0;
-      return { member: m, total: mTasks.length, done, pct };
-    });
-  }, [members, tasks]);
-
-  const firstName = (profile?.full_name || profile?.email || "Competitor").split(" ")[0];
-
-  const tasksDueToday = React.useMemo(
-    () => pendingTasks.filter((t) => t.due_date && daysUntil(t.due_date) === 0).length,
-    [pendingTasks]
-  );
-
-  const overdueTasksCount = React.useMemo(
-    () => pendingTasks.filter((t) => t.due_date && (daysUntil(t.due_date) ?? 0) < 0).length,
-    [pendingTasks]
-  );
+  const firstName = (profile?.full_name || profile?.email || "there").split(" ")[0];
+  const summary = [
+    {
+      label: "Active applications",
+      value: activeApplications.length,
+      hint:
+        completedApplications.length > 0
+          ? `${completedApplications.length} completed`
+          : "from Unstop sync",
+      href: "/integrations/unstop",
+    },
+    {
+      label: "Active hackathons",
+      value: activeHackathons.length,
+      hint:
+        pendingRegistration.length > 0
+          ? `${pendingRegistration.length} registration pending`
+          : "in progress",
+      href: "/competitions",
+    },
+    {
+      label: "Completed hackathons",
+      value: completedHackathons.length + completedApplications.length,
+      hint: "done so far",
+      href: "/competitions",
+    },
+    {
+      label: "Open tasks",
+      value: tasks.filter((t) => t.status !== "completed").length,
+      hint:
+        radar.counts.overdueTasks > 0
+          ? `${radar.counts.overdueTasks} overdue`
+          : "nothing overdue",
+      href: "/tasks",
+    },
+  ];
 
   return (
-    <MotionPage className="space-y-7">
-      {/* Centered Editorial Hero */}
-      <div className="mx-auto max-w-2xl text-center pt-2 pb-1 space-y-3">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1 text-[11px] font-medium text-[var(--accent)]">
-          {activeWorkspace?.name || "Workspace"}
-        </span>
-        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)]">
-          {getGreeting()}, <span className="gradient-text">{firstName}</span>
-        </h1>
-        <p className="text-xs sm:text-sm text-[var(--text-muted)]">
-          {tasksDueToday > 0 ? `${tasksDueToday} due today • ` : ""}
-          {overdueTasksCount > 0 ? `${overdueTasksCount} overdue • ` : ""}
-          {upcomingDeadlines.length} upcoming deadline{upcomingDeadlines.length === 1 ? "" : "s"} •{" "}
-          {activeProjects.length} active project{activeProjects.length === 1 ? "" : "s"}
-        </p>
-        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-          <Link href="/command-center">
-            <Button size="sm">
-              <Trophy className="h-3.5 w-3.5" />
-              Command Center
-            </Button>
-          </Link>
-          <Link href="/competitions?new=1">
-            <Button size="sm" variant="outline">
-              <Plus className="h-3.5 w-3.5" />
-              New Competition
-            </Button>
-          </Link>
-          <Link href="/tasks">
-            <Button size="sm" variant="outline">
-              <CheckSquare className="h-3.5 w-3.5" />
-              Tasks
-            </Button>
-          </Link>
-          <Link href="/integrations">
-            <Button size="sm" variant="outline">
-              Integrations
-            </Button>
-          </Link>
+    <div className="mx-auto w-full max-w-5xl space-y-8">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+            Hi {firstName}
+          </h1>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">
+            {activeWorkspace?.name || "Workspace"}
+            {radar.score !== null
+              ? ` · Readiness ${radar.score}/100 — ${radar.verdict.toLowerCase()}`
+              : ""}
+          </p>
         </div>
-      </div>
+        <Link href="/competitions?new=1">
+          <Button size="sm" variant="outline">
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            New competition
+          </Button>
+        </Link>
+      </header>
 
-      {/* Compact Productivity Summary Strip */}
-      {!loading && (
-        <MotionGrid className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <MotionItem>
-          <Link
-            href="/tasks"
-            aria-label={`${tasksDueToday} tasks due today. View tasks`}
-            className="tile-lift block h-full rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3.5 py-3 hover:border-[var(--accent-border)]"
-          >
-            <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
-              Due Today
-            </div>
-            <div className="mt-0.5 flex items-baseline justify-between">
-              <span className="font-mono text-xl font-semibold text-[var(--text-primary)]">
-                <AnimatedNumber value={tasksDueToday} />
-              </span>
-              <span className="text-[10px] text-[var(--accent)]">tasks</span>
-            </div>
-          </Link>
-          </MotionItem>
-
-          <MotionItem>
-          <Link
-            href="/tasks"
-            aria-label={`${overdueTasksCount} overdue tasks. View tasks`}
-            className="tile-lift block h-full rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3.5 py-3 hover:border-[var(--accent-border)]"
-          >
-            <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
-              Overdue
-            </div>
-            <div className="mt-0.5 flex items-baseline justify-between">
-              <span
-                className={`font-mono text-xl font-semibold ${
-                  overdueTasksCount > 0 ? "text-[#FCA5A5]" : "text-[var(--text-primary)]"
-                }`}
-              >
-                <AnimatedNumber value={overdueTasksCount} />
-              </span>
-              <span className="text-[10px] text-[var(--text-muted)]">
-                {overdueTasksCount > 0 ? "attention" : "on track"}
-              </span>
-            </div>
-          </Link>
-          </MotionItem>
-
-          <MotionItem>
-          <Link
-            href="/command-center"
-            aria-label={`${activeProjects.length} active projects. Open command center`}
-            className="tile-lift block h-full rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3.5 py-3 hover:border-[var(--accent-border)]"
-          >
-            <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
-              Active Projects
-            </div>
-            <div className="mt-0.5 flex items-baseline justify-between">
-              <span className="font-mono text-xl font-semibold text-[var(--text-primary)]">
-                <AnimatedNumber value={activeProjects.length} />
-              </span>
-              <span className="text-[10px] text-[var(--accent-cyan)]">active</span>
-            </div>
-          </Link>
-          </MotionItem>
-
-          <MotionItem>
-          <Link
-            href="/calendar"
-            aria-label={`${upcomingDeadlines.length} upcoming deadlines. Open calendar`}
-            className="tile-lift block h-full rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3.5 py-3 hover:border-[var(--accent-border)]"
-          >
-            <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
-              Deadlines
-            </div>
-            <div className="mt-0.5 flex items-baseline justify-between">
-              <span className="font-mono text-xl font-semibold text-[var(--text-primary)]">
-                <AnimatedNumber value={upcomingDeadlines.length} />
-              </span>
-              <span className="text-[10px] text-[var(--accent-emerald)]">upcoming</span>
-            </div>
-          </Link>
-          </MotionItem>
-        </MotionGrid>
+      {partialError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-sm text-[var(--text-secondary)]"
+        >
+          <span>{partialError}</span>
+          <Button size="sm" variant="outline" onClick={() => setRetryNonce((n) => n + 1)}>
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Retry
+          </Button>
+        </div>
       )}
 
       {loading ? (
         <SkeletonDashboard />
       ) : (
-        <div className="space-y-5">
-          {fetchError && (
-            <div
-              role="alert"
-              className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-rose-400/40 bg-rose-400/10 px-4 py-3 text-xs text-rose-200 sm:flex-row sm:items-center sm:justify-between"
+        <>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {summary.map((s) => (
+              <Link
+                key={s.label}
+                href={s.href}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 transition-colors hover:bg-[var(--bg-elevated)]"
+              >
+                <span className="block text-2xl font-semibold text-[var(--text-primary)]">
+                  {s.value}
+                </span>
+                <span className="mt-1 block text-xs font-medium text-[var(--text-secondary)]">
+                  {s.label}
+                </span>
+                <span className="block text-xs text-[var(--text-muted)]">{s.hint}</span>
+              </Link>
+            ))}
+          </div>
+
+          <Section
+            title="Do this first"
+            action={
+              <Link href="/tasks" className="text-xs text-[var(--accent)] hover:underline">
+                All tasks
+              </Link>
+            }
+          >
+            {doFirst.length === 0 ? (
+              <div className={`${cardClass} px-4 py-4 text-sm text-[var(--text-muted)]`}>
+                No open tasks.{" "}
+                {importantDates[0]
+                  ? `Next date is ${importantDates[0].title} (${whenLabel(importantDates[0].date)}). Add tasks for it so nothing slips.`
+                  : "Add a competition or sync your applications to get started."}
+              </div>
+            ) : (
+              <ol className={cardClass}>
+                {doFirst.map(({ task, reason }, i) => (
+                  <li key={task.id}>
+                    <Link
+                      href="/tasks"
+                      className="flex items-center gap-4 px-4 py-3 transition-colors hover:bg-[var(--bg-elevated)]"
+                    >
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-xs font-semibold text-[var(--text-secondary)]">
+                        {i + 1}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-[var(--text-primary)]">
+                          {task.title}
+                        </span>
+                        <span className="mt-0.5 block truncate text-xs text-[var(--text-muted)]">
+                          {competitionName(task.competition_id) ?? "General"} · {reason}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right text-xs text-[var(--text-secondary)]">
+                        {task.due_date ? whenLabel(task.due_date) : "No due date"}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Section>
+
+          <div className="grid gap-8 lg:grid-cols-2">
+            <Section
+              title={`Active applications (${activeApplications.length})`}
+              action={
+                <Link
+                  href="/integrations/unstop"
+                  className="text-xs text-[var(--accent)] hover:underline"
+                >
+                  Unstop sync
+                </Link>
+              }
             >
-              <span className="flex items-start gap-2">
-                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                {fetchError}
-              </span>
-              <Button size="sm" variant="outline" onClick={() => setRetryNonce((n) => n + 1)}>
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                Retry
-              </Button>
-            </div>
-          )}
-          <DeadlineRadar competitions={competitions} rounds={rounds} tasks={tasks} />
-          {(competitions.length > 0 || tasks.length > 0) && (
-            <OverviewAnalytics competitions={competitions} tasks={tasks} />
-          )}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Left: Upcoming Registered Hackathons + Active Projects */}
-          <div className="lg:col-span-7 space-y-5">
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
-                  <CalendarClock className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  Upcoming Deadlines & Registered Events
-                </h2>
+              {activeApplications.length === 0 ? (
+                <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4">
+                  <p className="text-sm text-[var(--text-secondary)]">
+                    No active applications in this workspace yet.
+                  </p>
+                  <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                    Applications appear here after you sync Unstop My Applications with the
+                    Orbyte extension (Integrations → Unstop). If you already synced, check
+                    you are in the same workspace the sync token was created for — sync is
+                    per workspace.
+                  </p>
+                  <Link href="/integrations/unstop">
+                    <Button size="sm" variant="outline">
+                      Open Unstop sync
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </Link>
+                </div>
+              ) : (
+                <>
+                  <div className={cardClass}>
+                    {activeApplications.slice(0, 8).map((a) => (
+                      <Row
+                        key={a.id}
+                        href={`/integrations/unstop/${a.id}`}
+                        title={a.title}
+                        detail={[
+                          a.organizer,
+                          statusLabel(a.status),
+                          a.team_name,
+                          a.form_status ? `Form: ${a.form_status}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        right={whenLabel(
+                          a.submission_deadline || a.event_date || a.registration_deadline
+                        )}
+                      />
+                    ))}
+                  </div>
+                  {lastApplicationSync && (
+                    <p className="text-xs text-[var(--text-muted)]">
+                      Last synced {formatDate(lastApplicationSync)}
+                    </p>
+                  )}
+                </>
+              )}
+            </Section>
+
+            <Section
+              title="Important dates"
+              action={
+                <Link href="/calendar" className="text-xs text-[var(--accent)] hover:underline">
+                  Calendar
+                </Link>
+              }
+            >
+              {importantDates.length === 0 ? (
+                <div className={`${cardClass} px-4 py-4 text-sm text-[var(--text-muted)]`}>
+                  No upcoming dates. Deadlines from your applications, competitions and
+                  rounds will show here, nearest first.
+                </div>
+              ) : (
+                <div className={cardClass}>
+                  {importantDates.map((d) => (
+                    <Row
+                      key={d.id}
+                      href={d.href}
+                      title={d.title}
+                      detail={d.label}
+                      right={whenLabel(d.date)}
+                    />
+                  ))}
+                </div>
+              )}
+            </Section>
+          </div>
+
+          <div className="grid gap-8 lg:grid-cols-2">
+            <Section
+              title={`Hackathons — ${activeHackathons.length} active · ${completedHackathons.length + completedApplications.length} completed`}
+              action={
                 <Link href="/competitions" className="text-xs text-[var(--accent)] hover:underline">
                   View all
                 </Link>
-              </div>
-              {upcomingDeadlines.length === 0 ? (
-                <EmptyState
-                  icon={CalendarClock}
-                  title="No upcoming deadlines"
-                  description="Save a registered hackathon or add a competition deadline."
-                  action={
-                    <Link href="/competitions">
-                      <Button size="sm" variant="outline">
-                        Explore Competitions
-                      </Button>
-                    </Link>
-                  }
-                />
-              ) : (
-                <Card className="divide-y divide-[var(--border-subtle)]">
-                  {upcomingDeadlines.map((item) => (
-                    <Link
-                      key={item.id}
-                      href={item.href}
-                      className="group flex items-center justify-between gap-3 px-4 py-3 text-xs transition-colors hover:bg-[var(--bg-elevated)]/60"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-medium text-[var(--text-primary)] truncate">{item.title}</p>
-                        <p className="text-[11px] text-[var(--text-muted)] truncate">{item.subtitle}</p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2 text-right">
-                        <span>
-                        <span
-                          className={`font-medium ${
-                            (daysUntil(item.date) ?? 99) < 0
-                              ? "text-rose-300"
-                              : (daysUntil(item.date) ?? 99) <= 3
-                                ? "text-amber-300"
-                                : "text-[var(--accent)]"
-                          }`}
-                        >
-                          {formatRelativeDeadline(item.date)}
-                        </span>
-                        <span className="block text-[10px] text-[var(--text-muted)]">
-                          {formatDate(item.date)}
-                        </span>
-                        </span>
-                        <ArrowUpRight
-                          className="h-3.5 w-3.5 text-[var(--text-muted)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                          aria-hidden="true"
-                        />
-                      </div>
-                    </Link>
-                  ))}
-                </Card>
-              )}
-            </section>
-
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
-                  <Layers className="h-3.5 w-3.5" />
-                  Active Projects
-                </h2>
-                <Link href="/competitions?new=1" className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]">
-                  + New
-                </Link>
-              </div>
-              {activeProjects.length === 0 ? (
-                <EmptyState
-                  icon={Trophy}
-                  title="No active projects"
-                  description="Track a hackathon project to manage rounds and repositories."
-                  action={
-                    <Link href="/competitions?new=1">
-                      <Button size="sm" variant="outline">
-                        <Plus className="h-3.5 w-3.5" />
-                        Add Project
-                      </Button>
-                    </Link>
-                  }
-                />
-              ) : (
-                <Card className="divide-y divide-[var(--border-subtle)]">
-                  {activeProjects.slice(0, 5).map((c) => {
-                    const cfg = COMPETITION_STATUS_CONFIG[c.status];
-                    return (
-                      <Link
-                        key={c.id}
-                        href={`/competitions/${c.id}`}
-                        className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs hover:bg-[var(--bg-elevated)]/60 transition-colors"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-medium text-[var(--text-primary)] truncate">
-                            {c.project_name || c.name}
-                          </p>
-                          <p className="text-[11px] text-[var(--text-muted)] truncate">{c.name}</p>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <Badge className={cfg.color}>{cfg.label}</Badge>
-                          <ArrowUpRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-                        </div>
-                      </Link>
-                    );
-                  })}
-                </Card>
-              )}
-            </section>
-          </div>
-
-          {/* Right: Pending Tasks + Compact Team Progress */}
-          <div className="lg:col-span-5 space-y-5">
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
-                  <CheckSquare className="h-3.5 w-3.5" />
-                  Pending Tasks
-                </h2>
-                <Link href="/tasks" className="text-xs text-[var(--accent)] hover:underline">
-                  All tasks
-                </Link>
-              </div>
-              {pendingTasks.length === 0 ? (
-                <EmptyState
-                  icon={CheckSquare}
-                  title="No pending tasks"
-                  description="All tasks are completed or none have been created yet."
-                  action={
-                    <Link href="/tasks">
-                      <Button size="sm" variant="outline">
-                        Create Task
-                      </Button>
-                    </Link>
-                  }
-                />
-              ) : (
-                <Card className="divide-y divide-[var(--border-subtle)]">
-                  {pendingTasks.slice(0, 5).map((t) => {
-                    const assignee = t.assigned_to ? memberMap.get(t.assigned_to) : null;
-                    const pCfg = TASK_PRIORITY_CONFIG[t.priority];
-                    return (
-                      <Link
-                        key={t.id}
-                        href="/tasks"
-                        className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs hover:bg-[var(--bg-elevated)]/60 transition-colors"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-medium text-[var(--text-primary)] truncate">{t.title}</p>
-                          <p className="text-[11px] text-[var(--text-muted)] truncate">
-                            {assignee ? assignee.full_name || assignee.email : "Unassigned"}
-                            {t.due_date ? ` • ${formatRelativeDeadline(t.due_date)}` : ""}
-                          </p>
-                        </div>
-                        <Badge className={pCfg.color}>{pCfg.label}</Badge>
-                      </Link>
-                    );
-                  })}
-                </Card>
-              )}
-            </section>
-
-            {memberProgress.length > 0 && (
-              <section className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
-                    <Users className="h-3.5 w-3.5" />
-                    Team Progress
-                  </h2>
-                  <Link href="/tasks" className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]">
-                    Details
-                  </Link>
+              }
+            >
+              {activeHackathons.length === 0 && completedHackathons.length === 0 ? (
+                <div className={`${cardClass} px-4 py-4 text-sm text-[var(--text-muted)]`}>
+                  No hackathons tracked yet. Add one, or sync your Unstop applications
+                  above.
                 </div>
-                <Card>
-                  <CardHeader className="sr-only">
-                    <CardTitle>Team Progress</CardTitle>
-                  </CardHeader>
-                  <CardContent className="p-3 space-y-2.5">
-                    {memberProgress.map(({ member, total, done, pct }) => (
-                      <div key={member.user_id} className="flex items-center gap-2.5 text-xs">
-                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[9px] font-semibold">
-                          {getInitials(member.profile?.full_name, member.profile?.email)}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-medium text-[var(--text-primary)] truncate">
-                              {member.profile?.full_name || member.profile?.email}
-                            </span>
-                            <span className="font-mono text-[var(--text-muted)]">
-                              {done}/{total}
-                            </span>
-                          </div>
-                          <div
-                            className="mt-1 h-1.5 w-full rounded-full bg-[var(--bg-elevated)] overflow-hidden"
-                            role="progressbar"
-                            aria-label={`${member.profile?.full_name || member.profile?.email || "Member"} completed ${done} of ${total} tasks`}
-                            aria-valuenow={pct}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                          >
-                            <div
-                              className="h-full rounded-full bg-gradient-to-r from-[#21d4c5] to-[#39ff9c] transition-[width] duration-700 ease-out"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </CardContent>
-                </Card>
-              </section>
-            )}
+              ) : (
+                <div className={cardClass}>
+                  {activeHackathons.slice(0, 6).map((c) => (
+                    <Row
+                      key={c.id}
+                      href={`/competitions/${c.id}`}
+                      title={c.name}
+                      detail={`${c.organizer} · ${statusLabel(c.status)}`}
+                      right={whenLabel(c.submission_deadline || c.registration_date)}
+                    />
+                  ))}
+                  {completedHackathons.slice(0, 3).map((c) => (
+                    <Row
+                      key={c.id}
+                      href={`/competitions/${c.id}`}
+                      title={c.name}
+                      detail={`${c.organizer} · ${statusLabel(c.status)}`}
+                      right="Done"
+                    />
+                  ))}
+                </div>
+              )}
+            </Section>
+
+            <Section
+              title="GitHub"
+              action={
+                <Link
+                  href="/integrations/github"
+                  className="text-xs text-[var(--accent)] hover:underline"
+                >
+                  Manage
+                </Link>
+              }
+            >
+              <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4">
+                {github?.connected && github.connection ? (
+                  <>
+                    <p className="text-sm text-[var(--text-secondary)]">
+                      Connected as{" "}
+                      <span className="font-medium text-[var(--text-primary)]">
+                        @{github.connection.github_login}
+                      </span>
+                      {github.connection.last_sync_at
+                        ? ` · last synced ${formatDate(github.connection.last_sync_at)}`
+                        : ""}
+                    </p>
+                    {!github.workspaceEnabled && (
+                      <p className="text-xs text-[var(--text-muted)]">
+                        GitHub is connected to your account but not enabled for this team
+                        workspace yet. Enable it in Integrations → GitHub to link repos
+                        here.
+                      </p>
+                    )}
+                    {linkedRepos.length === 0 ? (
+                      <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                        No repositories linked to hackathons in this workspace yet. Link a
+                        repo to a competition and its latest commits and issues will show
+                        here.
+                      </p>
+                    ) : (
+                      <ul className="divide-y divide-[var(--border-subtle)]">
+                        {linkedRepos.slice(0, 5).map((repo) => (
+                          <li key={repo.id} className="py-2.5 first:pt-0 last:pb-0">
+                            <a
+                              href={repo.html_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-sm font-medium text-[var(--text-primary)] hover:underline"
+                            >
+                              {repo.repo_full_name}
+                            </a>
+                            <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
+                              {[
+                                competitionName(repo.competition_id),
+                                repo.language,
+                                repo.commits?.[0]?.message
+                                  ? `Latest: ${repo.commits[0].message}`
+                                  : null,
+                                repo.issues && repo.issues.length > 0
+                                  ? `${repo.issues.length} open issue${repo.issues.length === 1 ? "" : "s"}`
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm text-[var(--text-secondary)]">
+                      GitHub is not connected
+                      {github && !github.configured
+                        ? " on this deployment yet (OAuth is not configured)"
+                        : ""}
+                      .
+                    </p>
+                    <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                      Connect your GitHub account to link hackathon repositories and see
+                      commits and issues here. Connecting GitHub alone does not import
+                      hackathon applications — those come from Unstop sync above.
+                    </p>
+                    <Link href="/integrations/github">
+                      <Button size="sm" variant="outline">
+                        Connect GitHub
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                    </Link>
+                  </>
+                )}
+              </div>
+            </Section>
           </div>
-          </div>
-        </div>
+        </>
       )}
-    </MotionPage>
+    </div>
   );
 }

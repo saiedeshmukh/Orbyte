@@ -204,17 +204,24 @@ async function githubFetch<T>(
   data?: T;
   error?: string;
 }> {
-  const res = await fetch(`https://api.github.com${path}`, {
-    ...init,
-    headers: {
+  let res: Response;
+  try {
+    res = await fetch(`https://api.github.com${path}`, {
+      ...init,
+      headers: {
       Authorization: `Bearer ${accessToken}`,
       Accept: "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28",
       "User-Agent": "ORBYTE-App",
       ...(init?.headers || {}),
     },
-    cache: "no-store",
-  });
+      cache: "no-store",
+    });
+  } catch {
+    // Network failure (offline, DNS, timeout): fail soft so callers can
+    // still render stored data instead of returning a 500.
+    return { ok: false, status: 0, error: "Could not reach GitHub. Check your connection and try again." };
+  }
 
   if (res.status === 401) {
     return { ok: false, status: 401, error: "GitHub token expired or revoked. Please reconnect." };

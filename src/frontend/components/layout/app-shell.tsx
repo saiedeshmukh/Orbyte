@@ -28,7 +28,6 @@ import { useWorkspace } from "@/components/providers/workspace-provider";
 import { AIAssistantDrawer } from "@/components/assistant/ai-assistant-drawer";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { ShortcutsModal } from "@/components/layout/shortcuts-modal";
-import { AuroraBackground } from "@/components/layout/aurora-background";
 import { OrbyteLogo } from "@/components/ui/orbyte-logo";
 import { Button } from "@/components/ui/button";
 
@@ -180,7 +179,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return (
       <MotionConfig reducedMotion="user">
         <div className="min-h-screen bg-[var(--bg-canvas)] orbyte-ambient-bg flex items-center justify-center relative">
-          <AuroraBackground />
           <div className="relative z-10 flex flex-col items-center gap-3">
             <OrbyteLogo size="lg" showWordmark={false} animateIntro />
             <p className="text-xs font-medium text-[var(--text-muted)] tracking-wide">
@@ -228,7 +226,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
     <div className="min-h-screen bg-[var(--bg-canvas)] orbyte-ambient-bg text-[var(--text-primary)] relative flex flex-col">
-      <AuroraBackground />
 
       {/* Floating Translucent Top Navigation */}
       <div className="sticky top-0 z-40 px-4 pt-3 sm:px-6">
@@ -526,7 +523,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Spacious Centered Main Workspace */}
       <main
         key={pathname}
-        className="relative z-10 flex-1 px-4 py-6 sm:px-6 lg:py-8 max-w-6xl w-full mx-auto animate-page-enter"
+        className="relative z-10 flex-1 px-4 pt-6 pb-24 sm:px-6 lg:pt-8 max-w-6xl w-full mx-auto animate-page-enter"
       >
         {children}
       </main>
@@ -535,7 +532,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <button
         type="button"
         onClick={() => setAssistantOpen(true)}
-        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full gradient-accent-btn px-4 py-2.5 text-xs font-semibold shadow-2xl transition-transform hover:scale-105 cursor-pointer"
+        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] cursor-pointer"
         aria-label="Open ORBYTE AI"
       >
         <Sparkles className="h-3.5 w-3.5" />
