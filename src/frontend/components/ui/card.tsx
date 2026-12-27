@@ -5,7 +5,7 @@ export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
   return (
     <div
       className={cn(
-        "rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] backdrop-blur-md text-[var(--text-primary)] shadow-[var(--card-shadow)] transition-all duration-200 hover:border-[var(--border-strong)]",
+        "rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] backdrop-blur-md text-[var(--text-primary)] shadow-[var(--card-shadow)] transition-[border-color,box-shadow] duration-200 hover:border-[var(--border-strong)] hover:shadow-[var(--card-shadow-hover)]",
         className
       )}
       {...props}

@@ -10,6 +10,8 @@ import {
   Layers,
   Users,
   Plus,
+  TriangleAlert,
+  RefreshCw,
 } from "lucide-react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { COMPETITION_STATUS_CONFIG, TASK_PRIORITY_CONFIG } from "@/shared/lib/constants";
@@ -18,8 +20,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { MotionPage, SkeletonDashboard } from "@/components/ui/motion";
+import { AnimatedNumber, MotionGrid, MotionItem, MotionPage, SkeletonDashboard } from "@/components/ui/motion";
 import { OverviewAnalytics } from "@/components/dashboard/overview-analytics";
+import { DeadlineRadar } from "@/components/dashboard/deadline-radar";
 import type { Competition, Round, Task } from "@/types/database";
 
 function getGreeting(): string {
@@ -44,35 +47,51 @@ export default function OverviewPage() {
       status: string;
     }[]
   >([]);
-  const [loading, setLoading] = React.useState(true);
-
-  const fetchData = React.useCallback(async () => {
-    if (!activeWorkspace?.id) return;
-    setLoading(true);
-    try {
-      const [cRes, rRes, tRes, uRes] = await Promise.all([
-        fetch(`/api/competitions?workspaceId=${activeWorkspace.id}`, { cache: "no-store" }).then((r) =>
-          r.json()
-        ),
-        fetch(`/api/rounds?workspaceId=${activeWorkspace.id}`, { cache: "no-store" }).then((r) => r.json()),
-        fetch(`/api/tasks?workspaceId=${activeWorkspace.id}`, { cache: "no-store" }).then((r) => r.json()),
-        fetch(`/api/unstop/events?workspaceId=${activeWorkspace.id}`, { cache: "no-store" }).then((r) =>
-          r.json()
-        ),
-      ]);
-      setCompetitions(cRes.competitions ?? []);
-      setRounds(rRes.rounds ?? []);
-      setTasks(tRes.tasks ?? []);
-      const uAll: typeof unstopRegistered = uRes.events ?? [];
-      setUnstopRegistered(uAll.filter((e) => ["registered", "ongoing"].includes(e.status)));
-    } finally {
-      setLoading(false);
-    }
-  }, [activeWorkspace?.id]);
+  const [loadedKey, setLoadedKey] = React.useState<string | null>(null);
+  const [fetchError, setFetchError] = React.useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = React.useState(0);
+  const fetchKey = activeWorkspace?.id ? `${activeWorkspace.id}:${retryNonce}` : null;
+  const loading = fetchKey !== null && loadedKey !== fetchKey;
 
   React.useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    if (!activeWorkspace?.id) return;
+    let cancelled = false;
+    const workspaceId = activeWorkspace.id;
+    const key = `${workspaceId}:${retryNonce}`;
+    const getJson = async (url: string) => {
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      return res.json();
+    };
+    (async () => {
+      try {
+        const [cRes, rRes, tRes, uRes] = await Promise.all([
+          getJson(`/api/competitions?workspaceId=${workspaceId}`),
+          getJson(`/api/rounds?workspaceId=${workspaceId}`),
+          getJson(`/api/tasks?workspaceId=${workspaceId}`),
+          getJson(`/api/unstop/events?workspaceId=${workspaceId}`),
+        ]);
+        if (cancelled) return;
+        setCompetitions(cRes.competitions ?? []);
+        setRounds(rRes.rounds ?? []);
+        setTasks(tRes.tasks ?? []);
+        const uAll: typeof unstopRegistered = uRes.events ?? [];
+        setUnstopRegistered(uAll.filter((e) => ["registered", "ongoing"].includes(e.status)));
+        setFetchError(null);
+      } catch {
+        if (!cancelled) {
+          setFetchError(
+            "We could not load your latest competitions and tasks. Check your connection and try again."
+          );
+        }
+      } finally {
+        if (!cancelled) setLoadedKey(key);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWorkspace?.id, retryNonce]);
 
   const activeProjects = React.useMemo(
     () => competitions.filter((c) => ["registered", "active", "shortlisted", "finalist"].includes(c.status)),
@@ -198,79 +217,107 @@ export default function OverviewPage() {
 
       {/* Compact Productivity Summary Strip */}
       {!loading && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <MotionGrid className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <MotionItem>
           <Link
             href="/tasks"
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3.5 py-2.5 hover:border-[var(--accent-border)] transition-colors"
+            aria-label={`${tasksDueToday} tasks due today. View tasks`}
+            className="tile-lift block h-full rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3.5 py-3 hover:border-[var(--accent-border)]"
           >
             <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
               Due Today
             </div>
             <div className="mt-0.5 flex items-baseline justify-between">
-              <span className="font-mono text-lg font-semibold text-[var(--text-primary)]">
-                {tasksDueToday}
+              <span className="font-mono text-xl font-semibold text-[var(--text-primary)]">
+                <AnimatedNumber value={tasksDueToday} />
               </span>
               <span className="text-[10px] text-[var(--accent)]">tasks</span>
             </div>
           </Link>
+          </MotionItem>
 
+          <MotionItem>
           <Link
             href="/tasks"
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3.5 py-2.5 hover:border-[var(--accent-border)] transition-colors"
+            aria-label={`${overdueTasksCount} overdue tasks. View tasks`}
+            className="tile-lift block h-full rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3.5 py-3 hover:border-[var(--accent-border)]"
           >
             <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
               Overdue
             </div>
             <div className="mt-0.5 flex items-baseline justify-between">
               <span
-                className={`font-mono text-lg font-semibold ${
+                className={`font-mono text-xl font-semibold ${
                   overdueTasksCount > 0 ? "text-[#FCA5A5]" : "text-[var(--text-primary)]"
                 }`}
               >
-                {overdueTasksCount}
+                <AnimatedNumber value={overdueTasksCount} />
               </span>
               <span className="text-[10px] text-[var(--text-muted)]">
                 {overdueTasksCount > 0 ? "attention" : "on track"}
               </span>
             </div>
           </Link>
+          </MotionItem>
 
+          <MotionItem>
           <Link
             href="/command-center"
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3.5 py-2.5 hover:border-[var(--accent-border)] transition-colors"
+            aria-label={`${activeProjects.length} active projects. Open command center`}
+            className="tile-lift block h-full rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3.5 py-3 hover:border-[var(--accent-border)]"
           >
             <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
               Active Projects
             </div>
             <div className="mt-0.5 flex items-baseline justify-between">
-              <span className="font-mono text-lg font-semibold text-[var(--text-primary)]">
-                {activeProjects.length}
+              <span className="font-mono text-xl font-semibold text-[var(--text-primary)]">
+                <AnimatedNumber value={activeProjects.length} />
               </span>
               <span className="text-[10px] text-[var(--accent-cyan)]">active</span>
             </div>
           </Link>
+          </MotionItem>
 
+          <MotionItem>
           <Link
             href="/calendar"
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3.5 py-2.5 hover:border-[var(--accent-border)] transition-colors"
+            aria-label={`${upcomingDeadlines.length} upcoming deadlines. Open calendar`}
+            className="tile-lift block h-full rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3.5 py-3 hover:border-[var(--accent-border)]"
           >
             <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
               Deadlines
             </div>
             <div className="mt-0.5 flex items-baseline justify-between">
-              <span className="font-mono text-lg font-semibold text-[var(--text-primary)]">
-                {upcomingDeadlines.length}
+              <span className="font-mono text-xl font-semibold text-[var(--text-primary)]">
+                <AnimatedNumber value={upcomingDeadlines.length} />
               </span>
               <span className="text-[10px] text-[var(--accent-emerald)]">upcoming</span>
             </div>
           </Link>
-        </div>
+          </MotionItem>
+        </MotionGrid>
       )}
 
       {loading ? (
         <SkeletonDashboard />
       ) : (
         <div className="space-y-5">
+          {fetchError && (
+            <div
+              role="alert"
+              className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-rose-400/40 bg-rose-400/10 px-4 py-3 text-xs text-rose-200 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <span className="flex items-start gap-2">
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                {fetchError}
+              </span>
+              <Button size="sm" variant="outline" onClick={() => setRetryNonce((n) => n + 1)}>
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Retry
+              </Button>
+            </div>
+          )}
+          <DeadlineRadar competitions={competitions} rounds={rounds} tasks={tasks} />
           {(competitions.length > 0 || tasks.length > 0) && (
             <OverviewAnalytics competitions={competitions} tasks={tasks} />
           )}
@@ -306,19 +353,33 @@ export default function OverviewPage() {
                     <Link
                       key={item.id}
                       href={item.href}
-                      className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs hover:bg-[var(--bg-elevated)]/60 transition-colors"
+                      className="group flex items-center justify-between gap-3 px-4 py-3 text-xs transition-colors hover:bg-[var(--bg-elevated)]/60"
                     >
                       <div className="min-w-0">
                         <p className="font-medium text-[var(--text-primary)] truncate">{item.title}</p>
                         <p className="text-[11px] text-[var(--text-muted)] truncate">{item.subtitle}</p>
                       </div>
-                      <div className="text-right shrink-0">
-                        <span className="font-medium text-[var(--accent)]">
+                      <div className="flex shrink-0 items-center gap-2 text-right">
+                        <span>
+                        <span
+                          className={`font-medium ${
+                            (daysUntil(item.date) ?? 99) < 0
+                              ? "text-rose-300"
+                              : (daysUntil(item.date) ?? 99) <= 3
+                                ? "text-amber-300"
+                                : "text-[var(--accent)]"
+                          }`}
+                        >
                           {formatRelativeDeadline(item.date)}
                         </span>
                         <span className="block text-[10px] text-[var(--text-muted)]">
                           {formatDate(item.date)}
                         </span>
+                        </span>
+                        <ArrowUpRight
+                          className="h-3.5 w-3.5 text-[var(--text-muted)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                          aria-hidden="true"
+                        />
                       </div>
                     </Link>
                   ))}
@@ -459,9 +520,16 @@ export default function OverviewPage() {
                               {done}/{total}
                             </span>
                           </div>
-                          <div className="mt-1 h-1 w-full rounded-full bg-[var(--bg-elevated)] overflow-hidden">
+                          <div
+                            className="mt-1 h-1.5 w-full rounded-full bg-[var(--bg-elevated)] overflow-hidden"
+                            role="progressbar"
+                            aria-label={`${member.profile?.full_name || member.profile?.email || "Member"} completed ${done} of ${total} tasks`}
+                            aria-valuenow={pct}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                          >
                             <div
-                              className="h-full rounded-full bg-[var(--accent)]"
+                              className="h-full rounded-full bg-gradient-to-r from-[#21d4c5] to-[#39ff9c] transition-[width] duration-700 ease-out"
                               style={{ width: `${pct}%` }}
                             />
                           </div>

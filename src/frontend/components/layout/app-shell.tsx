@@ -41,6 +41,23 @@ const NAV_ITEMS = [
   { href: "/integrations", label: "Integrations", icon: Blocks },
 ];
 
+function subscribeToTheme(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener("orbyte-theme-change", onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener("orbyte-theme-change", onChange);
+  };
+}
+
+function getThemeSnapshot(): "dark" | "light" {
+  return window.localStorage.getItem("orbyte_theme") === "light" ? "light" : "dark";
+}
+
+function getServerThemeSnapshot(): "dark" | "light" {
+  return "dark";
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -63,14 +80,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [assistantOpen, setAssistantOpen] = React.useState(false);
   const [cmdOpen, setCmdOpen] = React.useState(false);
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
-  const [theme, setTheme] = React.useState<"dark" | "light">("dark");
+  const theme = React.useSyncExternalStore(
+    subscribeToTheme,
+    getThemeSnapshot,
+    getServerThemeSnapshot
+  );
 
   React.useEffect(() => {
-    const saved = window.localStorage.getItem("orbyte_theme") as "dark" | "light" | null;
-    const initial = saved === "light" ? "light" : "dark";
-    setTheme(initial);
-    document.documentElement.setAttribute("data-theme", initial);
-  }, []);
+    document.documentElement.setAttribute("data-theme", theme);
+  }, [theme]);
 
   React.useEffect(() => {
     let gPending = false;
@@ -146,9 +164,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
     window.localStorage.setItem("orbyte_theme", next);
     document.documentElement.setAttribute("data-theme", next);
+    window.dispatchEvent(new Event("orbyte-theme-change"));
   };
 
   const handleSignOut = async () => {
@@ -250,6 +268,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
                     "relative flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors",
                     active
@@ -283,6 +302,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={() => setCmdOpen(true)}
               className="hidden md:flex items-center gap-1.5 h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 px-2.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
               title="Quick Search (Ctrl+K)"
+              aria-label="Quick search"
             >
               <Search className="h-3 w-3" />
               <kbd className="font-mono text-[10px]">⌘K</kbd>
@@ -316,7 +336,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   setNotifOpen((v) => !v);
                 }}
                 className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                aria-label="Notifications"
+                aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+                aria-haspopup="true"
+                aria-expanded={notifOpen}
               >
                 <Bell className="h-3.5 w-3.5" />
                 {unreadCount > 0 && (
@@ -392,6 +414,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }}
                 className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[11px] font-semibold text-[var(--accent)] hover:opacity-90 transition-opacity cursor-pointer"
                 title={profile?.full_name || user.email}
+                aria-label="Account and workspace menu"
+                aria-haspopup="true"
+                aria-expanded={profileMenuOpen}
               >
                 {getInitials(profile?.full_name, user.email)}
               </button>
@@ -456,6 +481,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => setMobileOpen(false)}
                   className="rounded-md p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  aria-label="Close navigation"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -469,6 +495,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <Link
                       key={item.href}
                       href={item.href}
+                      aria-current={active ? "page" : undefined}
                       onClick={() => setMobileOpen(false)}
                       className={cn(
                         "flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium",

@@ -1,8 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { motion } from "framer-motion";
+import { animate, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/shared/lib/utils";
+
+const EASE = [0.16, 1, 0.3, 1] as const;
 
 export function MotionPage({
   children,
@@ -11,11 +13,12 @@ export function MotionPage({
   children: React.ReactNode;
   className?: string;
 }) {
+  const reduceMotion = useReducedMotion();
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={reduceMotion ? false : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+      transition={{ duration: reduceMotion ? 0 : 0.28, ease: EASE }}
       className={className}
     >
       {children}
@@ -30,15 +33,16 @@ export function MotionGrid({
   children: React.ReactNode;
   className?: string;
 }) {
+  const reduceMotion = useReducedMotion();
   return (
     <motion.div
-      initial="hidden"
+      initial={reduceMotion ? false : "hidden"}
       animate="visible"
       variants={{
         hidden: {},
         visible: {
           transition: {
-            staggerChildren: 0.05,
+            staggerChildren: reduceMotion ? 0 : 0.06,
           },
         },
       }}
@@ -56,15 +60,16 @@ export function MotionItem({
   children: React.ReactNode;
   className?: string;
 }) {
+  const reduceMotion = useReducedMotion();
   return (
     <motion.div
       variants={{
-        hidden: { opacity: 0, y: 12, scale: 0.98 },
+        hidden: { opacity: 0, y: reduceMotion ? 0 : 14, scale: reduceMotion ? 1 : 0.985 },
         visible: {
           opacity: 1,
           y: 0,
           scale: 1,
-          transition: { duration: 0.3, ease: [0.16, 1, 0.3, 1] },
+          transition: { duration: reduceMotion ? 0 : 0.34, ease: EASE },
         },
       }}
       className={className}
@@ -75,40 +80,34 @@ export function MotionItem({
 }
 
 export function AnimatedNumber({ value }: { value: number }) {
+  const reduceMotion = useReducedMotion();
   const [display, setDisplay] = React.useState(0);
+  const displayRef = React.useRef(0);
 
   React.useEffect(() => {
-    let frame: number;
-    const start = display;
-    const diff = value - start;
-    if (diff === 0) return;
-    const duration = 450;
-    const startTime = performance.now();
+    if (reduceMotion) return;
+    const controls = animate(displayRef.current, value, {
+      duration: 0.55,
+      ease: [0.16, 1, 0.3, 1],
+      onUpdate: (latest) => {
+        displayRef.current = Math.round(latest);
+        setDisplay(displayRef.current);
+      },
+    });
+    return () => controls.stop();
+  }, [value, reduceMotion]);
 
-    const step = (now: number) => {
-      const elapsed = Math.min((now - startTime) / duration, 1);
-      const eased = 1 - Math.pow(1 - elapsed, 3);
-      setDisplay(Math.round(start + diff * eased));
-      if (elapsed < 1) {
-        frame = requestAnimationFrame(step);
-      }
-    };
-
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value]);
-
-  return <span>{display}</span>;
+  return <span>{reduceMotion ? value : display}</span>;
 }
 
 export function SkeletonBlock({ className }: { className?: string }) {
-  return <div className={cn("rounded-lg skeleton-shimmer", className)} />;
+  return <div aria-hidden="true" className={cn("rounded-lg skeleton-shimmer", className)} />;
 }
 
 export function SkeletonDashboard() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" role="status" aria-busy="true" aria-label="Loading your dashboard">
+      <span className="sr-only">Loading your dashboard…</span>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[1, 2, 3, 4].map((i) => (
           <div
@@ -121,6 +120,7 @@ export function SkeletonDashboard() {
           </div>
         ))}
       </div>
+      <SkeletonBlock className="h-56 rounded-xl" />
       <div className="grid gap-4 lg:grid-cols-2">
         <SkeletonBlock className="h-64 rounded-xl" />
         <SkeletonBlock className="h-64 rounded-xl" />

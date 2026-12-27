@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import { BarChart3, Target } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { AnimatedNumber } from "@/components/ui/motion";
 import type { Competition, Task } from "@/types/database";
 
 const PIPELINE_COLORS: Record<string, string> = {
@@ -80,12 +81,12 @@ export function OverviewAnalytics({
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-4 lg:grid-cols-2" aria-label="Workspace analytics">
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <BarChart3 className="h-4 w-4 text-[var(--accent)]" />
+              <BarChart3 className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
               Competition Pipeline
             </CardTitle>
             <CardDescription>Distribution across competition stages</CardDescription>
@@ -124,7 +125,7 @@ export function OverviewAnalytics({
                     color: "var(--text-primary)",
                   }}
                 />
-                <Bar dataKey="count" radius={[6, 6, 0, 0]} maxBarSize={38}>
+                <Bar dataKey="count" radius={[6, 6, 0, 0]} maxBarSize={38} animationDuration={700} animationEasing="ease-out">
                   {pipelineData.map((entry) => (
                     <Cell
                       key={entry.name}
@@ -142,13 +143,13 @@ export function OverviewAnalytics({
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Target className="h-4 w-4 text-emerald-400" />
+              <Target className="h-4 w-4 text-emerald-400" aria-hidden="true" />
               Task Execution Pulse
             </CardTitle>
             <CardDescription>Real-time completion rate across workspace tasks</CardDescription>
           </div>
           <span className="text-xs font-mono font-semibold text-emerald-400">
-            {completionPct}% done
+            <AnimatedNumber value={completionPct} />% done
           </span>
         </CardHeader>
         <CardContent className="h-56 pt-2 flex items-center">
@@ -169,6 +170,8 @@ export function OverviewAnalytics({
                       outerRadius={72}
                       paddingAngle={3}
                       stroke="none"
+                      animationDuration={700}
+                      animationEasing="ease-out"
                     >
                       {taskData.map((entry) => (
                         <Cell
@@ -190,7 +193,7 @@ export function OverviewAnalytics({
                 </ResponsiveContainer>
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                   <span className="text-xl font-bold text-[var(--text-primary)]">
-                    {completionPct}%
+                    <AnimatedNumber value={completionPct} />%
                   </span>
                   <span className="text-[10px] text-[var(--text-muted)]">Complete</span>
                 </div>
