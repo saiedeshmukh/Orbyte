@@ -7,7 +7,6 @@ import {
   Trophy,
   Search,
   ExternalLink,
-  RefreshCw,
   Loader2,
   CalendarPlus,
   ArrowRight,
@@ -25,8 +24,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { MotionPage, SkeletonBlock } from "@/components/ui/motion";
 import { useToast } from "@/components/ui/toast";
 import { UnstopSyncDialog } from "@/components/unstop/unstop-sync-dialog";
-import { cn, daysUntil, formatDate, formatDateTime, formatRelativeDeadline } from "@/shared/lib/utils";
+import { daysUntil, formatDate, formatDateTime, formatRelativeDeadline } from "@/shared/lib/utils";
 import type { PublicUnstopOpportunity } from "@/backend/lib/unstop";
+import { unstopBucket } from "@/shared/lib/unstop-status";
 
 interface UnstopEventRow {
   id: string;
@@ -46,12 +46,12 @@ interface UnstopEventRow {
   form_status?: string | null;
   team_status?: string | null;
   application_status?: string | null;
-  status: "interested" | "registered" | "ongoing" | "completed" | "missed";
+  status: string;
   shared_with_team?: boolean;
   source_mode: string;
 }
 
-const STATUS_BADGE: Record<UnstopEventRow["status"], string> = {
+const STATUS_BADGE: Record<string, string> = {
   interested: "border-slate-500/30 bg-slate-500/10 text-slate-300",
   registered: "border-indigo-500/35 bg-indigo-500/15 text-indigo-300",
   ongoing: "border-amber-500/35 bg-amber-500/15 text-amber-300",
@@ -64,11 +64,19 @@ export default function UnstopIntegrationPage() {
   const { toast } = useToast();
 
   const [loading, setLoading] = React.useState(true);
-  const [syncing, setSyncing] = React.useState(false);
-  const [lastSyncAt, setLastSyncAt] = React.useState<string | null>(null);
 
   const [opportunities, setOpportunities] = React.useState<PublicUnstopOpportunity[]>([]);
   const [trackedEvents, setTrackedEvents] = React.useState<UnstopEventRow[]>([]);
+  const [diag, setDiag] = React.useState<{
+    storedInWorkspace: number;
+    hiddenPrivate: number;
+    lastApplicationsSyncAt: string | null;
+    syncTokenForThisWorkspace: boolean;
+    otherWorkspacesWithEvents: { id: string; name: string; count: number }[];
+  } | null>(null);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = React.useState<"all" | "active" | "completed" | "interested">("all");
+  const [showDiscover, setShowDiscover] = React.useState(false);
 
   // Discovery filters
   const [search, setSearch] = React.useState("");
@@ -87,56 +95,45 @@ export default function UnstopIntegrationPage() {
   const [mUrl, setMUrl] = React.useState("");
   const [mSaving, setMSaving] = React.useState(false);
 
+  const workspaceId = activeWorkspace?.id;
   const loadAll = React.useCallback(
     async (refresh = false) => {
-      if (!activeWorkspace?.id) return;
+      if (!workspaceId) return;
       try {
-        const [discRes, evRes] = await Promise.all([
-          fetch(`/api/unstop/discover?workspaceId=${activeWorkspace.id}${refresh ? "&refresh=1" : ""}`, {
-            cache: "no-store",
-          }).then((r) => r.json()),
-          fetch(`/api/unstop/events?workspaceId=${activeWorkspace.id}`, { cache: "no-store" }).then((r) =>
-            r.json()
-          ),
-        ]);
-
+        const evRes = await fetch(`/api/unstop/events?workspaceId=${workspaceId}`, {
+          cache: "no-store",
+        });
+        const evData = await evRes.json().catch(() => ({}));
+        if (!evRes.ok) {
+          // A failed load must never look like "no events".
+          setLoadError(evData.error || `Could not load your events (${evRes.status}).`);
+        } else {
+          setLoadError(null);
+          setTrackedEvents(evData.events ?? []);
+          setDiag(evData.diagnostics ?? null);
+        }
+        const discRes = await fetch(
+          `/api/unstop/discover?workspaceId=${workspaceId}${refresh ? "&refresh=1" : ""}`,
+          { cache: "no-store" }
+        ).then((r) => r.json()).catch(() => ({}));
         setOpportunities(discRes.opportunities ?? []);
-        setLastSyncAt(discRes.lastSyncAt ?? null);
-        setTrackedEvents(evRes.events ?? []);
+      } catch {
+        setLoadError("Could not reach Orbyte's server. Check it is running, then retry.");
       } finally {
         setLoading(false);
       }
     },
-    [activeWorkspace?.id]
+    [workspaceId]
   );
 
-  const runFullSync = React.useCallback(async () => {
-    if (!activeWorkspace?.id) return;
-    setSyncing(true);
-    try {
-      const res = await fetch("/api/unstop/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspaceId: activeWorkspace.id }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast({ title: "Sync failed", description: data.error, variant: "error" });
-        return;
-      }
-      toast({
-        title: "Unstop synchronized",
-        description: `${data.catalogCount} opportunities • ${data.updatedEvents} updated.`,
-        variant: "success",
-      });
-      await loadAll(false);
-    } finally {
-      setSyncing(false);
-    }
-  }, [activeWorkspace?.id, loadAll, toast]);
-
   React.useEffect(() => {
-    loadAll(false);
+    let cancelled = false;
+    (async () => {
+      if (!cancelled) await loadAll(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [loadAll]);
 
   const handleSaveAsInterested = async (opp: PublicUnstopOpportunity, status: "interested" | "registered" = "interested") => {
@@ -235,12 +232,45 @@ export default function UnstopIntegrationPage() {
     }
   };
 
+  const handleCreateTask = async (ev: UnstopEventRow) => {
+    if (!activeWorkspace?.id) return;
+    const due = ev.submission_deadline || ev.event_date || ev.registration_deadline;
+    const days = due ? daysUntil(due) : null;
+    const res = await fetch("/api/tasks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        workspace_id: activeWorkspace.id,
+        title: `Prepare for ${ev.title}`,
+        description: `From Unstop application${ev.organizer ? ` (${ev.organizer})` : ""}.`,
+        due_date: due,
+        priority: days !== null && days <= 7 ? "high" : "medium",
+        status: "todo",
+      }),
+    });
+    if (res.ok) {
+      toast({ title: "Task created", description: `Prepare for ${ev.title}`, variant: "success" });
+    } else {
+      const d = await res.json().catch(() => ({}));
+      toast({ title: "Could not create task", description: d.error, variant: "error" });
+    }
+  };
+
   // A. Registered Events (TOP SECTION)
   const registeredEvents = React.useMemo(
     () =>
-      trackedEvents.filter((e) =>
-        ["registered", "ongoing", "completed"].includes(e.status)
+      trackedEvents.filter(
+        (e) => statusFilter === "all" || unstopBucket(e.status) === statusFilter
       ),
+    [trackedEvents, statusFilter]
+  );
+  const bucketCounts = React.useMemo(
+    () => ({
+      all: trackedEvents.length,
+      active: trackedEvents.filter((e) => unstopBucket(e.status) === "active").length,
+      completed: trackedEvents.filter((e) => unstopBucket(e.status) === "completed").length,
+      interested: trackedEvents.filter((e) => unstopBucket(e.status) === "interested").length,
+    }),
     [trackedEvents]
   );
 
@@ -284,7 +314,10 @@ export default function UnstopIntegrationPage() {
             Unstop
           </h1>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            {lastSyncAt ? `Last synced ${formatDateTime(lastSyncAt)}` : "Syncing live opportunities..."}
+            {activeWorkspace?.name || "Workspace"} · {diag ? `${diag.storedInWorkspace} event(s) stored here` : "loading…"}
+            {diag?.lastApplicationsSyncAt
+              ? ` · applications last synced ${formatDateTime(diag.lastApplicationsSyncAt)}`
+              : " · applications never synced here"}
           </p>
         </div>
 
@@ -296,10 +329,6 @@ export default function UnstopIntegrationPage() {
           <Button variant="outline" size="sm" onClick={() => setFallbackOpen(true)}>
             <Plus className="h-3.5 w-3.5" />
             Add Manually
-          </Button>
-          <Button size="sm" onClick={runFullSync} disabled={syncing}>
-            <RefreshCw className={cn("h-3.5 w-3.5", syncing && "animate-spin")} />
-            {syncing ? "Syncing..." : "Sync Catalog"}
           </Button>
         </div>
       </div>
@@ -340,48 +369,66 @@ export default function UnstopIntegrationPage() {
           )}
         </div>
 
-        {/* Compact Registered Metrics */}
-        {!loading && registeredEvents.length > 0 && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2">
-              <div className="text-[10px] font-mono uppercase text-[var(--text-muted)]">Total Registered</div>
-              <div className="font-mono text-base font-semibold text-[var(--text-primary)]">{registeredEvents.length}</div>
-            </div>
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2">
-              <div className="text-[10px] font-mono uppercase text-[var(--text-muted)]">Completed</div>
-              <div className="font-mono text-base font-semibold text-emerald-400">
-                {registeredEvents.filter((e) => e.status === "completed" || /complete|submitted/i.test(e.form_status || "")).length}
-              </div>
-            </div>
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2">
-              <div className="text-[10px] font-mono uppercase text-[var(--text-muted)]">Pending Steps</div>
-              <div className="font-mono text-base font-semibold text-amber-400">
-                {registeredEvents.filter((e) => /incomplete|pending/i.test(`${e.form_status || ""} ${e.team_status || ""}`)).length}
-              </div>
-            </div>
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2">
-              <div className="text-[10px] font-mono uppercase text-[var(--text-muted)]">Categories</div>
-              <div className="font-mono text-base font-semibold text-[var(--accent-cyan)]">
-                {new Set(registeredEvents.map((e) => e.category)).size}
-              </div>
-            </div>
+        {!loading && trackedEvents.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {(["all", "active", "completed", "interested"] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setStatusFilter(f)}
+                className={`rounded-full border px-2.5 py-1 text-[11px] capitalize cursor-pointer ${
+                  statusFilter === f
+                    ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                    : "border-[var(--border-subtle)] text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]"
+                }`}
+              >
+                {f} ({bucketCounts[f]})
+              </button>
+            ))}
+          </div>
+        )}
+
+        {loadError && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-sm text-[var(--text-secondary)]">
+            <span>{loadError} Your events may still be stored — this is a loading error.</span>
+            <Button size="sm" variant="outline" onClick={() => loadAll(false)}>Retry</Button>
           </div>
         )}
 
         {loading ? (
           <SkeletonBlock className="h-32 rounded-xl" />
         ) : registeredEvents.length === 0 ? (
-          <EmptyState
-            icon={Trophy}
-            title="No registered Unstop events yet"
-            description="Click Sync My Applications to import your real Unstop registrations via the Chrome Extension or CSV/JSON."
-            action={
-              <Button size="sm" onClick={() => setSyncSetupOpen(true)}>
-                <Sparkles className="h-3.5 w-3.5" />
-                Sync My Applications
-              </Button>
-            }
-          />
+          <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4">
+            <p className="text-sm text-[var(--text-secondary)]">
+              {trackedEvents.length > 0
+                ? `No ${statusFilter} events — you have ${trackedEvents.length} stored event(s) in ${activeWorkspace?.name || "this workspace"}. Try the All filter above.`
+                : `No events stored in ${activeWorkspace?.name || "this workspace"} yet${diag?.lastApplicationsSyncAt ? ` (applications last synced ${formatDateTime(diag.lastApplicationsSyncAt)}, but nothing was saved)` : " — applications have never been synced here"}.`}
+            </p>
+            {diag && diag.otherWorkspacesWithEvents.length > 0 && (
+              <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                Your events are in another workspace:{" "}
+                {diag.otherWorkspacesWithEvents.map((w) => `${w.name} (${w.count})`).join(", ")}.
+                Switch workspace in the top bar, or sync again while this workspace is
+                active — the extension token is tied to one workspace.
+              </p>
+            )}
+            {diag && diag.hiddenPrivate > 0 && (
+              <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                {diag.hiddenPrivate} event(s) here are private to a teammate and hidden
+                from you.
+              </p>
+            )}
+            <ol className="list-decimal space-y-1 pl-4 text-xs leading-relaxed text-[var(--text-muted)]">
+              <li>Click Sync My Applications and generate a token for this workspace.</li>
+              <li>Paste the token and the Orbyte URL shown there into the Chrome extension.</li>
+              <li>On Unstop, open My Activity → My Applications, scroll so all applications load, then click Sync in the extension.</li>
+              <li>The extension confirms which workspace received them — check it matches {activeWorkspace?.name || "this workspace"}.</li>
+            </ol>
+            <Button size="sm" onClick={() => setSyncSetupOpen(true)}>
+              <Sparkles className="h-3.5 w-3.5" />
+              Sync My Applications
+            </Button>
+          </div>
         ) : (
           <Card className="overflow-hidden border-indigo-500/35">
             <div className="overflow-x-auto">
@@ -429,7 +476,7 @@ export default function UnstopIntegrationPage() {
                         </td>
                         <td className="px-4 py-3 text-[var(--text-secondary)]">{ev.organizer}</td>
                         <td className="px-4 py-3">
-                          <Badge className={STATUS_BADGE[ev.status]}>{ev.status}</Badge>
+                          <Badge className={STATUS_BADGE[ev.status] ?? STATUS_BADGE.registered}>{ev.status}</Badge>
                         </td>
                         <td className="px-4 py-3 text-[var(--text-secondary)]">
                           {nextDl ? (
@@ -459,9 +506,17 @@ export default function UnstopIntegrationPage() {
                                 <ExternalLink className="h-3.5 w-3.5" />
                               </a>
                             )}
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2.5 text-[11px]"
+                              onClick={() => handleCreateTask(ev)}
+                            >
+                              <Plus className="h-3 w-3" /> Task
+                            </Button>
                             <Link href={`/integrations/unstop/${ev.id}`}>
                               <Button size="sm" variant="secondary" className="h-7 px-2.5 text-[11px]">
-                                View Details <ArrowRight className="h-3 w-3" />
+                                Details <ArrowRight className="h-3 w-3" />
                               </Button>
                             </Link>
                           </div>
@@ -476,8 +531,18 @@ export default function UnstopIntegrationPage() {
         )}
       </section>
 
-      {/* B. DISCOVER OPPORTUNITIES — BOTTOM SECTION */}
+      {/* B. DISCOVER — collapsed by default; your applications come first */}
       <section className="space-y-4 pt-2 border-t border-[var(--border-subtle)]">
+        {!showDiscover ? (
+          <button
+            type="button"
+            onClick={() => setShowDiscover(true)}
+            className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            Discover new Unstop opportunities ({filteredOpps.length}) →
+          </button>
+        ) : (
+        <>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-[var(--text-primary)] flex items-center gap-2">
@@ -604,6 +669,8 @@ export default function UnstopIntegrationPage() {
             })}
           </div>
         )}
+        </>
+        )}
       </section>
 
       {activeWorkspace?.id && (
@@ -611,6 +678,7 @@ export default function UnstopIntegrationPage() {
           open={syncSetupOpen}
           onOpenChange={setSyncSetupOpen}
           workspaceId={activeWorkspace.id}
+          workspaceName={activeWorkspace.name}
           onSynced={() => loadAll(false)}
         />
       )}

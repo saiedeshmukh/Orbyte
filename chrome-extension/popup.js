@@ -73,11 +73,20 @@ syncBtn.addEventListener("click", async () => {
     }
 
     setStatus(
-      `Synced ${data.totalProcessed} applications: ${data.createdCount} new, ${data.updatedCount} updated.`,
+      `Synced ${data.totalProcessed} applications: ${data.createdCount} new, ${data.updatedCount} updated.` +
+        (data.workspaceName
+          ? ` They are in your "${data.workspaceName}" workspace — open Orbyte in that workspace to see them.`
+          : ""),
       "ok"
     );
   } catch (err) {
-    setStatus(err instanceof Error ? err.message : "Sync failed", "err");
+    const msg = err instanceof Error ? err.message : "Sync failed";
+    setStatus(
+      /failed to fetch|network/i.test(msg)
+        ? `Could not reach Orbyte at ${orbyteUrl}. Check the URL matches where Orbyte is open in your browser (Integrations → Unstop shows the exact URL to paste here), and that Orbyte is running.`
+        : msg,
+      "err"
+    );
   } finally {
     syncBtn.disabled = false;
   }

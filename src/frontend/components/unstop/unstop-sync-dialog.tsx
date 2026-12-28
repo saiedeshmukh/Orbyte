@@ -44,11 +44,13 @@ export function UnstopSyncDialog({
   open,
   onOpenChange,
   workspaceId,
+  workspaceName,
   onSynced,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   workspaceId: string;
+  workspaceName?: string;
   onSynced: () => void;
 }) {
   const { toast } = useToast();
@@ -188,16 +190,30 @@ export function UnstopSyncDialog({
               <div className="font-semibold text-[var(--text-primary)]">How it works (Zero Passwords / Zero Cookies)</div>
               <ol className="list-decimal list-inside space-y-1 text-[var(--text-secondary)]">
                 <li>Load <code className="font-mono text-[var(--accent)]">chrome-extension/</code> in <code className="font-mono">chrome://extensions</code> (Developer Mode → Load unpacked).</li>
-                <li>Generate an ORBYTE Sync Token below and paste it into the extension popup.</li>
+                <li>Generate an ORBYTE Sync Token below and paste it into the extension popup, together with the Orbyte URL below. The token syncs into the <strong>{workspaceName || "current"}</strong> workspace only — if your events land in the wrong workspace, this is why.</li>
                 <li>Open Unstop → <strong>My Activity → My Applications</strong> and click <strong>Sync My Applications to ORBYTE</strong>.</li>
               </ol>
             </div>
 
             <div className="rounded-xl border border-[var(--border-subtle)] bg-black/25 p-3.5 space-y-3">
+              <div className="space-y-1.5">
+                <span className="font-medium text-[var(--text-primary)]">Orbyte URL for the extension</span>
+                <p className="text-[var(--text-muted)]">
+                  Paste this exact URL into the extension popup. If it points anywhere else
+                  (for example localhost:3000 while Orbyte runs on another port), sync goes
+                  to the wrong place and no events appear.
+                </p>
+                <Input
+                  readOnly
+                  value={typeof window !== "undefined" ? window.location.origin : ""}
+                  className="font-mono text-[11px]"
+                  onFocus={(e) => e.target.select()}
+                />
+              </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
                   <KeyRound className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  ORBYTE Sync Token
+                  ORBYTE Sync Token{workspaceName ? ` — ${workspaceName}` : ""}
                 </span>
                 {tokenMeta && (
                   <span className="font-mono text-[10px] text-[var(--text-muted)]">

@@ -36,10 +36,10 @@ function parseOptionalDate(raw: unknown): string | null {
 
 function mapApplicationToOrbyteStatus(app: IncomingUnstopApplication): "registered" | "ongoing" | "completed" {
   const combined = `${app.application_status || ""} ${app.form_status || ""} ${app.team_status || ""}`.toLowerCase();
-  if (/completed|winner|finalist|result\s+declared|closed/.test(combined)) {
+  if (/completed|winner|finalist|result\s+declared|closed|rejected|participated|attended/.test(combined)) {
     return "completed";
   }
-  if (/shortlisted|in\s+progress|ongoing|round\s+\d+|submitted/.test(combined)) {
+  if (/shortlisted|selected|in\s+progress|ongoing|round\s+\d+|submitted/.test(combined)) {
     return "ongoing";
   }
   return "registered";
@@ -165,6 +165,7 @@ export async function POST(request: Request) {
           registration_deadline: deadlineDate ?? existing.registration_deadline ?? null,
           application_status: rawApp.application_status?.trim() || existing.application_status || null,
           status: existing.status === "completed" ? "completed" : mappedStatus,
+          shared_with_team: true,
           source_mode: body.source === "file_import" ? "unstop_import" : "unstop_extension",
           last_synced_at: now,
           updated_at: now,
@@ -199,7 +200,7 @@ export async function POST(request: Request) {
           submission_deadline: null,
           official_url: canon.url,
           status: mappedStatus,
-          shared_with_team: false,
+          shared_with_team: true,
           notes: `Synced from Unstop My Applications`,
           source_mode: body.source === "file_import" ? "unstop_import" : "unstop_extension",
           created_by: userId,
@@ -273,9 +274,15 @@ export async function POST(request: Request) {
       summary: `Synced Unstop My Applications: ${createdCount} new, ${updatedCount} updated`,
     });
 
+    const workspaceDoc = await db
+      .collection("workspaces")
+      .findOne({ id: workspaceId }, { projection: { _id: 0, name: 1 } });
+
     return noStoreJson(
       {
         ok: true,
+        workspaceId,
+        workspaceName: workspaceDoc?.name ? String(workspaceDoc.name) : null,
         lastSyncAt: now,
         totalProcessed: apps.length,
         createdCount,

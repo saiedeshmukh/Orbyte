@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Plus, RefreshCw } from "lucide-react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { daysUntil, formatDate } from "@/shared/lib/utils";
-import { computeDeadlineRadar } from "@/shared/lib/deadline-radar";
+import { isActiveUnstopStatus, isCompletedUnstopStatus } from "@/shared/lib/unstop-status";
 import { Button } from "@/components/ui/button";
 import { SkeletonDashboard } from "@/components/ui/motion";
 import type { Competition, Round, Task } from "@/types/database";
@@ -54,6 +54,16 @@ interface GitHubStatus {
     last_sync_at?: string | null;
     last_sync_error?: string | null;
   } | null;
+}
+
+interface EventsDiagnostics {
+  storedInWorkspace: number;
+  visibleToYou: number;
+  hiddenPrivate: number;
+  lastApplicationsSyncAt: string | null;
+  syncTokenForThisWorkspace: boolean;
+  syncTokenLastUsedAt: string | null;
+  otherWorkspacesWithEvents: { id: string; name: string; count: number }[];
 }
 
 interface LinkedRepo {
@@ -150,6 +160,8 @@ export default function OverviewPage() {
   const [rounds, setRounds] = React.useState<Round[]>([]);
   const [tasks, setTasks] = React.useState<Task[]>([]);
   const [applications, setApplications] = React.useState<UnstopApplication[]>([]);
+  const [eventsDiag, setEventsDiag] = React.useState<EventsDiagnostics | null>(null);
+  const [eventsError, setEventsError] = React.useState<string | null>(null);
   const [github, setGithub] = React.useState<GitHubStatus | null>(null);
   const [linkedRepos, setLinkedRepos] = React.useState<LinkedRepo[]>([]);
   const [loadedKey, setLoadedKey] = React.useState<string | null>(null);
@@ -182,7 +194,14 @@ export default function OverviewPage() {
       if (c.status === "fulfilled") setCompetitions(c.value.competitions ?? []);
       if (r.status === "fulfilled") setRounds(r.value.rounds ?? []);
       if (t.status === "fulfilled") setTasks(t.value.tasks ?? []);
-      if (u.status === "fulfilled") setApplications(u.value.events ?? []);
+      if (u.status === "fulfilled") {
+        setApplications(u.value.events ?? []);
+        setEventsDiag(u.value.diagnostics ?? null);
+        setEventsError(null);
+      } else {
+        // Never let a failed events fetch look like "no applications".
+        setEventsError("Your applications could not be loaded just now. This is a loading error, not an empty list — tap Retry above.");
+      }
       if (g.status === "fulfilled") setGithub(g.value);
       if (l.status === "fulfilled") setLinkedRepos(l.value.linked ?? []);
       const failed = [c, r, t, u, g, l].filter((x) => x.status === "rejected").length;
@@ -201,7 +220,7 @@ export default function OverviewPage() {
   const activeApplications = React.useMemo(
     () =>
       applications
-        .filter((a) => ["registered", "ongoing"].includes(a.status))
+        .filter((a) => isActiveUnstopStatus(a.status))
         .sort((a, b) => {
           const da = a.submission_deadline || a.event_date || a.registration_deadline;
           const db = b.submission_deadline || b.event_date || b.registration_deadline;
@@ -213,7 +232,7 @@ export default function OverviewPage() {
     [applications]
   );
   const completedApplications = React.useMemo(
-    () => applications.filter((a) => ["completed", "missed"].includes(a.status)),
+    () => applications.filter((a) => isCompletedUnstopStatus(a.status)),
     [applications]
   );
   const activeHackathons = React.useMemo(
@@ -224,19 +243,18 @@ export default function OverviewPage() {
     () => competitions.filter((c) => DONE_COMPETITION.includes(c.status)),
     [competitions]
   );
-  const pendingRegistration = React.useMemo(
-    () => competitions.filter((c) => c.status === "registration_pending"),
-    [competitions]
-  );
 
   const competitionName = React.useCallback(
     (id: string | null) => competitions.find((c) => c.id === id)?.name ?? null,
     [competitions]
   );
 
-  const radar = React.useMemo(
-    () => computeDeadlineRadar(competitions, rounds, tasks),
-    [competitions, rounds, tasks]
+  const overdueTasks = React.useMemo(
+    () =>
+      tasks.filter(
+        (t) => t.status !== "completed" && t.due_date && (daysUntil(t.due_date) ?? 0) < 0
+      ).length,
+    [tasks]
   );
 
   // Do-first: open tasks, overdue first, then blocked, then nearest due date,
@@ -334,6 +352,11 @@ export default function OverviewPage() {
       .slice(0, 8);
   }, [activeApplications, competitions, rounds, competitionName]);
 
+  const nextDeadline = React.useMemo(
+    () => importantDates.find((d) => (daysUntil(d.date) ?? -1) >= 0) ?? importantDates[0],
+    [importantDates]
+  );
+
   const lastApplicationSync = React.useMemo(() => {
     const dates = applications
       .map((a) => a.last_synced_at)
@@ -343,42 +366,6 @@ export default function OverviewPage() {
   }, [applications]);
 
   const firstName = (profile?.full_name || profile?.email || "there").split(" ")[0];
-  const summary = [
-    {
-      label: "Active applications",
-      value: activeApplications.length,
-      hint:
-        completedApplications.length > 0
-          ? `${completedApplications.length} completed`
-          : "from Unstop sync",
-      href: "/integrations/unstop",
-    },
-    {
-      label: "Active hackathons",
-      value: activeHackathons.length,
-      hint:
-        pendingRegistration.length > 0
-          ? `${pendingRegistration.length} registration pending`
-          : "in progress",
-      href: "/competitions",
-    },
-    {
-      label: "Completed hackathons",
-      value: completedHackathons.length + completedApplications.length,
-      hint: "done so far",
-      href: "/competitions",
-    },
-    {
-      label: "Open tasks",
-      value: tasks.filter((t) => t.status !== "completed").length,
-      hint:
-        radar.counts.overdueTasks > 0
-          ? `${radar.counts.overdueTasks} overdue`
-          : "nothing overdue",
-      href: "/tasks",
-    },
-  ];
-
   return (
     <div className="mx-auto w-full max-w-5xl space-y-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -387,10 +374,13 @@ export default function OverviewPage() {
             Hi {firstName}
           </h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
-            {activeWorkspace?.name || "Workspace"}
-            {radar.score !== null
-              ? ` · Readiness ${radar.score}/100 — ${radar.verdict.toLowerCase()}`
-              : ""}
+            {activeWorkspace?.name || "Workspace"} · {activeApplications.length} active
+            application{activeApplications.length === 1 ? "" : "s"} ·{" "}
+            {activeHackathons.length} active hackathon
+            {activeHackathons.length === 1 ? "" : "s"} ·{" "}
+            {completedHackathons.length + completedApplications.length} completed ·{" "}
+            {tasks.filter((t) => t.status !== "completed").length} open tasks
+            {overdueTasks > 0 ? ` (${overdueTasks} overdue)` : ""}
           </p>
         </div>
         <Link href="/competitions?new=1">
@@ -418,23 +408,23 @@ export default function OverviewPage() {
         <SkeletonDashboard />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {summary.map((s) => (
-              <Link
-                key={s.label}
-                href={s.href}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 transition-colors hover:bg-[var(--bg-elevated)]"
-              >
-                <span className="block text-2xl font-semibold text-[var(--text-primary)]">
-                  {s.value}
-                </span>
-                <span className="mt-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  {s.label}
-                </span>
-                <span className="block text-xs text-[var(--text-muted)]">{s.hint}</span>
-              </Link>
-            ))}
-          </div>
+          {nextDeadline && (
+            <Link
+              href={nextDeadline.href}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 transition-colors hover:bg-[var(--bg-elevated)]"
+            >
+              <span className="text-sm text-[var(--text-secondary)]">
+                Next deadline:{" "}
+                <span className="font-medium text-[var(--text-primary)]">
+                  {nextDeadline.title}
+                </span>{" "}
+                · {nextDeadline.label}
+              </span>
+              <span className="text-sm font-semibold text-[var(--accent)]">
+                {whenLabel(nextDeadline.date)}
+              </span>
+            </Link>
+          )}
 
           <Section
             title="Do this first"
@@ -448,7 +438,7 @@ export default function OverviewPage() {
               <div className={`${cardClass} px-4 py-4 text-sm text-[var(--text-muted)]`}>
                 No open tasks.{" "}
                 {importantDates[0]
-                  ? `Next date is ${importantDates[0].title} (${whenLabel(importantDates[0].date)}). Add tasks for it so nothing slips.`
+                  ? `Next date is ${nextDeadline.title} (${whenLabel(nextDeadline.date)}). Add tasks for it so nothing slips.`
                   : "Add a competition or sync your applications to get started."}
               </div>
             ) : (
@@ -492,17 +482,49 @@ export default function OverviewPage() {
                 </Link>
               }
             >
-              {activeApplications.length === 0 ? (
+              {eventsError ? (
+                <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4">
+                  <p className="text-sm text-[var(--text-secondary)]">{eventsError}</p>
+                  <Button size="sm" variant="outline" onClick={() => setRetryNonce((n) => n + 1)}>
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Retry
+                  </Button>
+                </div>
+              ) : activeApplications.length === 0 ? (
                 <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4">
                   <p className="text-sm text-[var(--text-secondary)]">
-                    No active applications in this workspace yet.
+                    No active applications in{" "}
+                    <strong>{activeWorkspace?.name || "this workspace"}</strong> yet
+                    {eventsDiag
+                      ? ` (${eventsDiag.storedInWorkspace} event${eventsDiag.storedInWorkspace === 1 ? "" : "s"} stored here${eventsDiag.lastApplicationsSyncAt ? `, last applications sync ${formatDate(eventsDiag.lastApplicationsSyncAt)}` : ", applications never synced here"})`
+                      : ""}
+                    .
                   </p>
-                  <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-                    Applications appear here after you sync Unstop My Applications with the
-                    Orbyte extension (Integrations → Unstop). If you already synced, check
-                    you are in the same workspace the sync token was created for — sync is
-                    per workspace.
-                  </p>
+                  {eventsDiag && eventsDiag.otherWorkspacesWithEvents.length > 0 && (
+                    <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                      Your events are in another workspace:{" "}
+                      {eventsDiag.otherWorkspacesWithEvents
+                        .map((w) => `${w.name} (${w.count})`)
+                        .join(", ")}
+                      . Switch to that workspace (top bar), or sync again while this
+                      workspace is active — the extension token is tied to one workspace.
+                    </p>
+                  )}
+                  {eventsDiag && eventsDiag.hiddenPrivate > 0 && (
+                    <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                      {eventsDiag.hiddenPrivate} event(s) here are private to a teammate
+                      and hidden from you. Ask them to share, or sync your own applications.
+                    </p>
+                  )}
+                  <ol className="list-decimal space-y-1 pl-4 text-xs leading-relaxed text-[var(--text-muted)]">
+                    <li>Open Integrations → Unstop → Sync My Applications.</li>
+                    <li>
+                      Generate the sync token there and paste it, plus the Orbyte URL shown
+                      there, into the Chrome extension.
+                    </li>
+                    <li>On Unstop, open My Activity → My Applications and click Sync in the extension.</li>
+                    <li>Come back here — applications appear in this workspace.</li>
+                  </ol>
                   <Link href="/integrations/unstop">
                     <Button size="sm" variant="outline">
                       Open Unstop sync
@@ -570,44 +592,7 @@ export default function OverviewPage() {
             </Section>
           </div>
 
-          <div className="grid gap-8 lg:grid-cols-2">
-            <Section
-              title={`Hackathons — ${activeHackathons.length} active · ${completedHackathons.length + completedApplications.length} completed`}
-              action={
-                <Link href="/competitions" className="text-xs text-[var(--accent)] hover:underline">
-                  View all
-                </Link>
-              }
-            >
-              {activeHackathons.length === 0 && completedHackathons.length === 0 ? (
-                <div className={`${cardClass} px-4 py-4 text-sm text-[var(--text-muted)]`}>
-                  No hackathons tracked yet. Add one, or sync your Unstop applications
-                  above.
-                </div>
-              ) : (
-                <div className={cardClass}>
-                  {activeHackathons.slice(0, 6).map((c) => (
-                    <Row
-                      key={c.id}
-                      href={`/competitions/${c.id}`}
-                      title={c.name}
-                      detail={`${c.organizer} · ${statusLabel(c.status)}`}
-                      right={whenLabel(c.submission_deadline || c.registration_date)}
-                    />
-                  ))}
-                  {completedHackathons.slice(0, 3).map((c) => (
-                    <Row
-                      key={c.id}
-                      href={`/competitions/${c.id}`}
-                      title={c.name}
-                      detail={`${c.organizer} · ${statusLabel(c.status)}`}
-                      right="Done"
-                    />
-                  ))}
-                </div>
-              )}
-            </Section>
-
+          <div>
             <Section
               title="GitHub"
               action={
